@@ -1008,6 +1008,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     const solution = solvePortGraph({
       inventory: inv,
       seed: options.seed ?? 1,
+      timeBudgetMs: 5000,
     });
     if (solution) {
       const fp = solution.fingerprint;

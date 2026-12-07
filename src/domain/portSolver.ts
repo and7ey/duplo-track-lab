@@ -92,13 +92,16 @@ function searchHalfBlock(
   from: Pose,
   to: Pose,
   rng: () => number,
+  deadline?: number,
 ): string | null {
   const masks: number[] = [];
   for (let m = 0; m < 4096; m++) masks.push(m);
   masks.sort(() => rng() - 0.5);
   for (let pos = 0; pos <= 12; pos++) {
+    if (deadline && Date.now() > deadline) return null;
     // Блок SSSS и ещё две прямые в любых промежутках.
     for (let a = 0; a <= 12; a++) {
+      if (deadline && Date.now() > deadline) return null;
       for (let b = a; b <= 12; b++) {
         for (const mask of masks) {
           const events = new Array(13).fill(0);
@@ -148,6 +151,7 @@ function addHalf(
 function buildCrossingLensSearch(
   inv: Inventory,
   rng: () => number,
+  deadline?: number,
 ): PortSolution | null {
   if (
     inv.crossing < 1 ||
@@ -161,8 +165,8 @@ function buildCrossingLensSearch(
   const B0 = { x: -32, y: -55.42562584220407, h: 240 };
   const B1 = { x: 32, y: 55.42562584220407, h: 60 };
   const A0 = { x: -64, y: 0, h: 180 };
-  const p1 = searchHalfBlock(A1, B0, rng);
-  const p2 = searchHalfBlock(B1, A0, rng);
+  const p1 = searchHalfBlock(A1, B0, rng, deadline);
+  const p2 = searchHalfBlock(B1, A0, rng, deadline);
   if (!p1 || !p2) return null;
   const b = new LayoutBuilder();
   const crossing = b.add('crossing', null, 'a');
@@ -263,10 +267,11 @@ export function solvePortGraph(
 ): PortSolution | null {
   const inv = options.inventory;
   const rng = mulberry32(options.seed ?? 1);
+  const deadline = Date.now() + (options.timeBudgetMs ?? 8000);
   // Самая богатая топология: пересечение + разъезд.
   if (inv.crossing > 0 && inv.switch >= 2) {
     for (let attempt = 0; attempt < 6; attempt++) {
-      const combined = buildCrossingLensSearch(inv, rng);
+      const combined = buildCrossingLensSearch(inv, rng, deadline);
       if (combined) return combined;
     }
   }
