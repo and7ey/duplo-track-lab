@@ -426,23 +426,49 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
               ? lensesBudget
               : randInt(rng, 1, lensesBudget),
         );
-        const shuffled = [...usable].sort(() => rng() - 0.5);
-        for (let li = 0; li < wanted; li++) {
-          const run = shuffled[li];
-          if (!run) break;
-          const already = lenses.some(
-            (l) =>
-              run.start < l.index + l.count &&
-              l.index < run.start + run.length,
-          );
-          if (already) continue;
-          const maxCount = run.length;
-          // Чаще берём весь участок: так разъезд выглядит аккуратнее.
-          const count =
-            rng() < 0.6
-              ? maxCount
-              : randInt(rng, 4, maxCount);
-          lenses.push({ index: run.start, count });
+        if (switchHeavy) {
+          // На длинном участке можно поставить несколько разъездов
+          // подряд — получается стрелочная «лестница».
+          const perRun = usable.map((r) => Math.floor(r.length / 4));
+          let placed = 0;
+          let progress = true;
+          while (placed < wanted && progress) {
+            progress = false;
+            for (let ri = 0; ri < usable.length && placed < wanted; ri++) {
+              const run = usable[ri];
+              const used = lenses.filter(
+                (l) =>
+                  l.index >= run.start &&
+                  l.index < run.start + run.length,
+              ).length;
+              if (used >= perRun[ri]) continue;
+              lenses.push({
+                index: run.start + used * 4,
+                count: 4,
+              });
+              placed++;
+              progress = true;
+            }
+          }
+        } else {
+          const shuffled = [...usable].sort(() => rng() - 0.5);
+          for (let li = 0; li < wanted; li++) {
+            const run = shuffled[li];
+            if (!run) break;
+            const already = lenses.some(
+              (l) =>
+                run.start < l.index + l.count &&
+                l.index < run.start + run.length,
+            );
+            if (already) continue;
+            const maxCount = run.length;
+            // Чаще берём весь участок: так разъезд выглядит аккуратнее.
+            const count =
+              rng() < 0.6
+                ? maxCount
+                : randInt(rng, 4, maxCount);
+            lenses.push({ index: run.start, count });
+          }
         }
         lenses.sort((a, b) => a.index - b.index);
       }
@@ -847,6 +873,12 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
           (c) =>
             c.nameKey in familyPriority && options.fraction >= 0.5,
         );
+  const macroFamilies = new Set([
+    'triangleLoop',
+    'squareLoop',
+    'hexLoop',
+    'dodecagon',
+  ]);
   const closest = (best: Candidate, cur: Candidate): Candidate => {
     if (
       options.maximizeSwitches !== false &&
@@ -854,6 +886,12 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       best.counts.switch !== cur.counts.switch
     ) {
       return cur.counts.switch > best.counts.switch ? cur : best;
+    }
+    // При равном числе стрелок предпочитаем явно не круглые формы.
+    const bMacro = macroFamilies.has(best.nameKey);
+    const cMacro = macroFamilies.has(cur.nameKey);
+    if (switchTarget >= 2 && bMacro !== cMacro) {
+      return cMacro ? cur : best;
     }
     const bDev = Math.abs(best.total - target);
     const cDev = Math.abs(cur.total - target);

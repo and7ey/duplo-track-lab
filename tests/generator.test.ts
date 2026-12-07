@@ -328,6 +328,10 @@ describe('generator', () => {
       'splitOverpass',
       'doublePassingLoop',
       'switchWeb',
+      'triangleLoop',
+      'squareLoop',
+      'hexLoop',
+      'dodecagon',
     ]).toContain(result.layout.nameKey);
     expect(result.layout.total).toBeGreaterThan(40);
     expect(result.check.ok).toBe(true);
