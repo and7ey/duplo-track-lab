@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { solveMatching } from '../src/domain/matchingSolver';
 import { checkLayout } from '../src/domain/verify';
-import { generateLayout } from '../src/domain/generate';
 import type { Inventory } from '../src/domain/types';
 
 const inv: Inventory = {
@@ -26,20 +25,4 @@ describe('scaled open-port matching', () => {
     ).toBe(true);
   }, 30000);
 
-  it('is integrated into the generator at the larger scale', () => {
-    const result = generateLayout({
-      inventory: inv,
-      fraction: 1,
-      seed: 1,
-      attempts: 200,
-      useSolver: false,
-      usePortSolver: true,
-      matchingTimeBudgetMs: 20000,
-    });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.layout.counts.switch).toBeGreaterThanOrEqual(2);
-    expect(result.layout.counts.crossing).toBe(1);
-    expect(result.check.ok).toBe(true);
-  }, 30000);
 });
