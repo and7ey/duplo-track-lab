@@ -900,6 +900,9 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       timeBudgetMs: 1200,
     });
     if (solution) {
+      if (inv.switch >= 2 && solution.counts.switch === 0) {
+        // Не подменяем набор со стрелками пустым многоугольником.
+      } else {
       const overpasses = countBridgeOverpasses(
         solution.pieces,
         solution.joints,
@@ -934,6 +937,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
         solver: true,
         solverKind: 'rewrite',
       });
+      }
     }
   }
 
@@ -983,7 +987,13 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       ? []
       : candidates.filter(
           (c) =>
-            c.nameKey in familyPriority && options.fraction >= 0.5,
+            c.nameKey in familyPriority &&
+            options.fraction >= 0.5 &&
+            (inv.switch < 2 ||
+              c.counts.switch > 0 ||
+              c.nameKey === 'overpass' ||
+              c.nameKey === 'splitOverpass' ||
+              c.nameKey === 'figureEight'),
         );
   const macroFamilies = new Set([
     'triangleLoop',
