@@ -40,6 +40,47 @@ describe('port-graph solver', () => {
     expect(sol.check.ok).toBe(true);
   });
 
+  it('builds a multi-loop network with switches and a crossing', () => {
+    const sol = solvePortGraph({
+      inventory: inv({
+        curve: 30,
+        straight: 12,
+        switch: 2,
+        crossing: 1,
+      }),
+      seed: 3,
+    });
+    expect(sol).not.toBeNull();
+    if (!sol) return;
+    expect(sol.counts.crossing).toBe(1);
+    expect(sol.counts.switch).toBe(2);
+    expect(sol.counts.curve).toBeGreaterThanOrEqual(28);
+    expect(sol.check.ok).toBe(true);
+  });
+
+  it('is used by the generator for switches plus crossing', () => {
+    const result = generateLayout({
+      inventory: inv({
+        curve: 30,
+        straight: 12,
+        switch: 2,
+        crossing: 1,
+      }),
+      fraction: 1,
+      seed: 9,
+      attempts: 200,
+      useSolver: false,
+      usePortSolver: true,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.source).toBe('solver');
+    expect(result.layout.solverKind).toBe('port');
+    expect(result.layout.counts.switch).toBe(2);
+    expect(result.layout.counts.crossing).toBe(1);
+    expect(result.check.ok).toBe(true);
+  });
+
   it('is used by the generator for a dogbone set', () => {
     const result = generateLayout({
       inventory: inv({ curve: 20, switch: 2 }),

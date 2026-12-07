@@ -62,6 +62,71 @@ function solution(
   };
 }
 
+function addSequence(
+  b: LayoutBuilder,
+  cursor: PortRef,
+  seq: string,
+): PortRef {
+  let cur = cursor;
+  for (const ch of seq) {
+    if (ch === 'L') {
+      const piece = b.add('curve', cur, 'a');
+      cur = { piece: piece.id, port: 'b' };
+    } else if (ch === 'R') {
+      const piece = b.add('curve', cur, 'b');
+      cur = { piece: piece.id, port: 'a' };
+    } else {
+      const piece = b.add('straight', cur, 'a');
+      cur = { piece: piece.id, port: 'b' };
+    }
+  }
+  return cur;
+}
+
+/** Разъезд на месте четырёх прямых: две стрелки и две встречные дуги. */
+function addLens(b: LayoutBuilder, cursor: PortRef): PortRef {
+  const a = b.add('switch', cursor, 'stem');
+  let left: PortRef = { piece: a.id, port: 'l' };
+  let piece = b.add('curve', left, 'b');
+  left = { piece: piece.id, port: 'a' };
+  piece = b.add('curve', left, 'b');
+  left = { piece: piece.id, port: 'a' };
+  const bb = b.add('switch', left, 'r');
+  let right: PortRef = { piece: a.id, port: 'r' };
+  piece = b.add('curve', right, 'a');
+  right = { piece: piece.id, port: 'b' };
+  piece = b.add('curve', right, 'a');
+  right = { piece: piece.id, port: 'b' };
+  b.connect(right, { piece: bb.id, port: 'l' }, false, 5);
+  return { piece: bb.id, port: 'stem' };
+}
+
+/**
+ * Восьмёрка + разъезд: пересечение 6376, две половины по 12 кривых и
+ * 6 прямых; на первой половине четыре прямые заменены разъездом.
+ * Это многосвязная сеть со стрелками и пересечением.
+ */
+function buildCrossingLens(inv: Inventory): PortSolution | null {
+  if (
+    inv.crossing < 1 ||
+    inv.switch < 2 ||
+    inv.curve < 28 ||
+    inv.straight < 8
+  ) {
+    return null;
+  }
+  const first = 'SSSSRRRRSRRRLRRSRR';
+  const second = 'SSSSLLLLSLLSLLRLLL';
+  const b = new LayoutBuilder();
+  const crossing = b.add('crossing', null, 'a');
+  let cur = addLens(b, { piece: crossing.id, port: 'b' });
+  cur = addSequence(b, cur, first.slice(4));
+  b.connect(cur, { piece: crossing.id, port: 'c' }, false, 5);
+  cur = addSequence(b, { piece: crossing.id, port: 'd' }, second);
+  b.connect(cur, { piece: crossing.id, port: 'a' }, false, 5);
+  return solution(b.pieces, b.joints, { piece: 0, entry: 'a' });
+}
+
 /** Dogbone: два стебля соединены, четыре открытых плеча замыкаются дугами. */
 function buildDogbone(inv: Inventory): PortSolution | null {
   if (inv.switch < 2 || inv.curve < 20) return null;
@@ -101,6 +166,11 @@ export function solvePortGraph(
   options: PortSolverOptions,
 ): PortSolution | null {
   const inv = options.inventory;
+  // Самая богатая топология: пересечение + разъезд.
+  if (inv.crossing > 0 && inv.switch >= 2) {
+    const combined = buildCrossingLens(inv);
+    if (combined) return combined;
+  }
   const preferCrossing =
     inv.crossing > 0 && (options.seed ?? 0) % 2 === 0;
   if (preferCrossing) {
