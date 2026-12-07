@@ -38,6 +38,7 @@ export type Counts = Record<PartKind, number>;
 
 export type LayoutNameKey =
   | 'doubleLoop'
+  | 'switchWeb'
   | 'passingLoop'
   | 'doublePassingLoop'
   | 'circle'
@@ -51,6 +52,10 @@ export type LayoutNameKey =
   | 'overpass'
   | 'splitOverpass'
   | 'figureEight'
+  | 'dodecagon'
+  | 'hexLoop'
+  | 'squareLoop'
+  | 'triangleLoop'
   | 'crossingLoop'
   | 'clover'
   | 'doubleCrossover';

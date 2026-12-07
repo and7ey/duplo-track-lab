@@ -47,6 +47,8 @@ export interface GenerateOptions {
   nameKeyCounts?: Record<string, number>;
   /** Максимальное количество деталей среди сохранённых треков. */
   maxSeenTotal?: number;
+  /** Приоритет максимального числа стрелок (по умолчанию включён). */
+  maximizeSwitches?: boolean;
   /** Ротация интересных семейств; можно отключить для строгой цели. */
   variety?: boolean;
   seed?: number;
@@ -137,6 +139,7 @@ function makeHalf(
   pairs: number,
   straights: number,
   maxGaps: number,
+  spread = false,
 ): SeqItem[] {
   const list: SeqItem[] = [];
   for (let i = 0; i < 6; i++) list.push({ kind: 'curve', turn: 1 });
@@ -161,7 +164,7 @@ function makeHalf(
     const sorted = [...gaps].sort((a, b) => a - b);
     const counts = new Array(sorted.length).fill(0);
     let left = straights;
-    if (rng() < 0.55) {
+    if (!spread && rng() < 0.55) {
       counts[randInt(rng, 0, sorted.length - 1)] = left;
       left = 0;
     } else {
@@ -286,7 +289,9 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   const rng = mulberry32(
     options.seed ?? (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)),
   );
-  const attempts = options.attempts ?? 900;
+  const attempts =
+    options.attempts ??
+    (inventoryTotal(inv) >= 120 ? 500 : 900);
   const avoid = options.avoid ?? new Set<string>();
   const maxPairs = Math.min(16, Math.floor((inv.curve - 12) / 4));
   // Каждый разъезд добавляет 4 кривые к базовым 12, поэтому число разъездов
@@ -309,6 +314,13 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     ),
   );
 
+  const switchTarget =
+    2 *
+    Math.min(
+      12,
+      Math.floor(inv.switch / 2),
+      Math.floor((inv.curve - 12) / 4),
+    );
   const candidates: Candidate[] = [];
   let tries = 0;
 
@@ -319,8 +331,13 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   for (let attempt = 0; attempt < attempts; attempt++) {
     tries++;
     // Кривые: 12 + 4p. Тянемся к цели, но иногда пробуем соседние варианты.
+    // Часть попыток — «много стрелок»: пары кривых почти не тратятся,
+    // а весь бюджет уходит на разъезды.
+    const switchHeavy = maxLenses >= 1 && rng() < 0.5;
     let pairs = 0;
-    if (maxPairs > 0) {
+    if (switchHeavy) {
+      pairs = rng() < 0.2 ? Math.min(1, maxPairs) : 0;
+    } else if (maxPairs > 0) {
       let wanted = clamp(Math.round((target - 12) / 8), 0, maxPairs);
       // Если есть стрелки, иногда оставляем кривые для разъездов.
       if (maxLenses > 0 && rng() < 0.45) {
@@ -333,16 +350,26 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       pairs = Math.max(0, maxPairs - 1);
     }
     const baseCurves = 12 + 4 * pairs;
-
-    // Мост занимает 8 прямых, но сам состоит из 4 деталей: чтобы попасть
-    // в цель по количеству, планируем на 4 прямых больше.
-    const bridgeGuess =
-      inv.bridge > 0 && inv.straight + inv.level >= 8 && rng() < 0.7 ? 1 : 0;
     // Пары и разъезды делят один бюджет кривых: pairs + lenses ≤ maxPairs.
     const lensesBudget = Math.max(0, Math.min(maxLenses, maxPairs - pairs));
+
+    // Мост занимает 8 прямых, но сам состоит из 4 деталей: чтобы попасть
+    // в цель по количеству, планируем на 4 прямых больше. В режиме
+    // «много стрелок» мосты не ставим: они отнимают прямые у разъездов.
+    const bridgeGuess =
+      !switchHeavy &&
+      inv.bridge > 0 &&
+      inv.straight + inv.level >= 8 &&
+      rng() < 0.7
+        ? 1
+        : 0;
     const switchGuess =
-      lensesBudget > 0 && rng() < 0.7
-        ? 2 * randInt(rng, 1, lensesBudget)
+      lensesBudget > 0
+        ? switchHeavy
+          ? 2 * lensesBudget
+          : rng() < 0.7
+            ? 2 * randInt(rng, 1, lensesBudget)
+            : 0
         : 0;
     const wantedHalf =
       (target - baseCurves - switchGuess) / 2 + bridgeGuess * 2;
@@ -351,17 +378,27 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       0,
       maxHalfStraights,
     );
-    if (rng() < 0.12) halfStraights = randInt(rng, 0, maxHalfStraights);
+    if (switchHeavy) {
+      // Нужно достаточно длинных прямых участков под каждый разъезд.
+      const needed = Math.min(
+        maxHalfStraights,
+        4 * Math.ceil(lensesBudget / 2) + 4,
+      );
+      halfStraights = randInt(rng, needed, maxHalfStraights);
+    } else if (rng() < 0.12) {
+      halfStraights = randInt(rng, 0, maxHalfStraights);
+    }
 
     const half = makeHalf(
       rng,
       pairs,
       halfStraights,
-      randInt(rng, 1, 4),
+      switchHeavy ? 9 : randInt(rng, 1, 4),
+      switchHeavy,
     );
     let items = [...half, ...half];
 
-    if (inv.bridge > 0 && rng() < 0.8) {
+    if (!switchHeavy && inv.bridge > 0 && rng() < 0.8) {
       const wantedBridges =
         inv.bridge > 1 && rng() < 0.2 ? 2 : 1;
       items = insertBridges(
@@ -376,16 +413,18 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     if (
       lensesBudget > 0 &&
       halfStraights >= 1 &&
-      rng() < 0.72
+      (switchHeavy || rng() < 0.72)
     ) {
       const runs = straightRuns(items);
       const usable = runs.filter((r) => r.length >= 4 && r.start > 0);
       if (usable.length) {
         const wanted = Math.min(
           lensesBudget,
-          rng() < 0.55
+          switchHeavy
             ? lensesBudget
-            : randInt(rng, 1, lensesBudget),
+            : rng() < 0.55
+              ? lensesBudget
+              : randInt(rng, 1, lensesBudget),
         );
         const shuffled = [...usable].sort(() => rng() - 0.5);
         for (let li = 0; li < wanted; li++) {
@@ -646,6 +685,120 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     }
   }
 
+  // Макро-формы: правильные многоугольники со скруглёнными углами.
+  // 12 кривых делятся на N сторон по k кривых (N·k = 12). Прямые стороны
+  // дают треугольник, квадрат, шестиугольник и 12-гранник — визуально
+  // гораздо разнообразнее симметричного овала.
+  const macroShapes: { k: number; key: LayoutNameKey }[] = [
+    { k: 1, key: 'dodecagon' },
+    { k: 2, key: 'hexLoop' },
+    { k: 3, key: 'squareLoop' },
+    { k: 4, key: 'triangleLoop' },
+    { k: 6, key: 'stadium' },
+  ];
+  for (const shape of macroShapes) {
+    const sides = 12 / shape.k;
+    const slotBudget = inv.straight + inv.level;
+    const maxRun = Math.floor(slotBudget / sides);
+    if (maxRun < 0) continue;
+    const targetRun = Math.max(
+      0,
+      Math.floor((target - 12) / sides),
+    );
+    const runsToTry = [
+      ...new Set([
+        maxRun,
+        Math.max(0, maxRun - 4),
+        Math.min(maxRun, targetRun),
+      ]),
+    ];
+    for (const run of runsToTry) {
+      if (run < 0 || run * sides > slotBudget) continue;
+      tries++;
+      const items: SeqItem[] = [];
+      for (let side = 0; side < sides; side++) {
+        for (let c = 0; c < shape.k; c++) {
+          items.push({ kind: 'curve', turn: 1 });
+        }
+        for (let st = 0; st < run; st++) items.push({ kind: 'straight' });
+      }
+      // Разъезды распределяем по сторонам, по 4 прямые на каждый.
+      const allRuns = straightRuns(items).filter((r) => r.length >= 4);
+      const lenses: LensSpec[] = [];
+      if (allRuns.length && maxLenses > 0) {
+        const perRun = allRuns.map((r) => Math.floor(r.length / 4));
+        let placed = 0;
+        let progress = true;
+        while (placed < maxLenses && progress) {
+          progress = false;
+          for (let ri = 0; ri < allRuns.length && placed < maxLenses; ri++) {
+            if (perRun[ri] <= 0) continue;
+            const used = lenses.filter(
+              (l) =>
+                l.index >= allRuns[ri].start &&
+                l.index < allRuns[ri].start + allRuns[ri].length,
+            ).length;
+            if (used >= perRun[ri]) continue;
+            lenses.push({
+              index: allRuns[ri].start + used * 4,
+              count: 4,
+            });
+            placed++;
+            progress = true;
+          }
+        }
+        lenses.sort((a, b) => a.index - b.index);
+      }
+      let built: BuildResult;
+      try {
+        let levelsLeft = inv.level;
+        let previousLevel = false;
+        built = new LayoutBuilder(() => {
+          if (levelsLeft > 0 && !previousLevel) {
+            levelsLeft--;
+            previousLevel = true;
+            return 'level';
+          }
+          previousLevel = false;
+          return 'straight';
+        }).buildLoop(items, lenses);
+      } catch {
+        continue;
+      }
+      const counts = countPieces(built.pieces);
+      if (exceedsInventory(counts, inv)) continue;
+      if (hasLevelConflict(built.pieces, built.joints)) continue;
+      if (hasCollisions(built.pieces, built.joints)) continue;
+      const total = totalOf(counts);
+      const rawBox = layoutBBox(built.pieces);
+      if (rawBox.maxY - rawBox.minY > rawBox.maxX - rawBox.minX) {
+        rotatePieces(built.pieces, built.joints, 90);
+      }
+      const fp = layoutFingerprint(built.pieces);
+      const bbox = layoutBBox(built.pieces);
+      const w = bbox.maxX - bbox.minX;
+      const h = bbox.maxY - bbox.minY;
+      const aspect = Math.max(w, h) / Math.max(1, Math.min(w, h));
+      let score = Math.abs(total - target) * 6;
+      if (total < target) score += (target - total) * 1.5;
+      score -= counts.switch * 20;
+      score += Math.max(0, aspect - 2.6) * 6;
+      if (avoid.has(fp)) score += 30;
+      score += rng() * 0.6;
+      consider({
+        build: built,
+        counts,
+        total,
+        fingerprint: fp,
+        nameKey: shape.key,
+        score,
+        lenses: lenses.length,
+        overpasses: 0,
+        startEntry: 'a',
+      });
+    }
+  }
+
   if (!candidates.length) {
     return {
       ok: false,
@@ -668,18 +821,23 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     overpass: 1,
     figureEight: 2,
     doubleLoop: 3,
-    doublePassingLoop: 4,
-    passingLoop: 5,
-    bridgePassingLoop: 6,
-    bridgeLoop: 7,
-    crossingLoop: 8,
+    switchWeb: 4,
+    dodecagon: 5,
+    hexLoop: 6,
+    squareLoop: 7,
+    triangleLoop: 8,
+    doublePassingLoop: 9,
+    passingLoop: 10,
+    bridgePassingLoop: 11,
+    bridgeLoop: 12,
+    crossingLoop: 13,
     clover: 9,
-    doubleCrossover: 10,
-    field: 11,
-    longLoop: 12,
-    stadium: 13,
-    oval: 14,
-    circle: 15,
+    doubleCrossover: 14,
+    field: 15,
+    longLoop: 16,
+    stadium: 17,
+    oval: 18,
+    circle: 19,
   };
   const usage = options.nameKeyCounts ?? {};
   const interesting =
@@ -690,6 +848,13 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
             c.nameKey in familyPriority && options.fraction >= 0.5,
         );
   const closest = (best: Candidate, cur: Candidate): Candidate => {
+    if (
+      options.maximizeSwitches !== false &&
+      switchTarget >= 2 &&
+      best.counts.switch !== cur.counts.switch
+    ) {
+      return cur.counts.switch > best.counts.switch ? cur : best;
+    }
     const bDev = Math.abs(best.total - target);
     const cDev = Math.abs(cur.total - target);
     if (Math.abs(cDev - bDev) > 8) return cDev < bDev ? cur : best;
@@ -707,6 +872,11 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     'overpass',
     'figureEight',
     'doubleLoop',
+    'switchWeb',
+    'dodecagon',
+    'hexLoop',
+    'squareLoop',
+    'triangleLoop',
   ]);
   let preferred: Candidate | undefined;
   if (interesting.length) {
@@ -745,12 +915,27 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     if (over) preferred = over;
   }
 
+  // Даже если скоринг выбрал «круглый» вариант, даём шанс треку
+  // с максимальным числом стрелок.
+  let switchBest: Candidate | undefined;
+  if (options.maximizeSwitches !== false && switchTarget >= 2) {
+    const topSwitch = Math.max(...candidates.map((c) => c.counts.switch));
+    if (topSwitch > 0) {
+      switchBest = candidates
+        .filter((c) => c.counts.switch === topSwitch)
+        .reduce(closest);
+    }
+  }
   const ordered = preferred
     ? [
         preferred,
-        ...candidates.filter((c) => c !== preferred),
+        ...(switchBest && switchBest !== preferred ? [switchBest] : []),
+        ...candidates.filter((c) => c !== preferred && c !== switchBest),
       ]
-    : candidates;
+    : [
+        ...(switchBest ? [switchBest] : []),
+        ...candidates.filter((c) => c !== switchBest),
+      ];
 
   let chosen: Candidate | null = null;
   let chosenCheck: LayoutCheck | null = null;

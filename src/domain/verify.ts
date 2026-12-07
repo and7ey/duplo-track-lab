@@ -736,6 +736,7 @@ export function nameKeyForLayout(
     if (counts.curve >= 24) return 'figureEight';
     return 'crossingLoop';
   }
+  if (counts.switch >= 8) return 'switchWeb';
   if (counts.bridge > 0) {
     if (counts.switch >= 2) return 'bridgePassingLoop';
     return 'bridgeLoop';

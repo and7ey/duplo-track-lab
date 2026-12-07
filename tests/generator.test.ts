@@ -428,6 +428,41 @@ describe('generator', () => {
     expect(keys[3]).toBe('doubleLoop');
   }, 30000);
 
+  it('maximizes switches and generates polygon shapes', () => {
+    const inventory = inv({
+      curve: 50,
+      straight: 50,
+      switch: 50,
+      level: 50,
+      bridge: 2,
+    });
+    const usage: Record<string, number> = {};
+    const keys: string[] = [];
+    let firstSwitches = 0;
+    let maxTotal = 0;
+    for (let i = 0; i < 6; i++) {
+      const result = generateLayout({
+        inventory,
+        fraction: 1,
+        nameKeyCounts: { ...usage },
+        maxSeenTotal: maxTotal,
+        seed: 300 + i,
+        attempts: 500,
+      });
+      expect(result.ok, `seed ${i}`).toBe(true);
+      if (!result.ok) continue;
+      if (i === 0) firstSwitches = result.layout.counts.switch;
+      keys.push(result.layout.nameKey ?? '?');
+      usage[result.layout.nameKey ?? '?'] =
+        (usage[result.layout.nameKey ?? '?'] ?? 0) + 1;
+      maxTotal = Math.max(maxTotal, result.layout.total);
+      expect(result.check.ok, `check ${i}`).toBe(true);
+    }
+    expect(firstSwitches).toBe(18);
+    expect(keys).toContain('dodecagon');
+    expect(keys).toContain('hexLoop');
+  }, 30000);
+
   it('stays within inventory across many seeds', { timeout: 30000 }, () => {
     const inventory = inv({ curve: 24, straight: 6, switch: 4, level: 1 });
     for (let seed = 1; seed <= 30; seed++) {
