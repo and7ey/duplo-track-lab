@@ -19,6 +19,7 @@ import { countPieces } from './builder';
 import { solveNetwork } from './networkSolver';
 import { solvePortGraph } from './portSolver';
 import { solveMatching } from './matchingSolver';
+import { solveTheta } from './thetaSolver';
 import type {
   SearchFamily,
   SearchPhase,
@@ -216,7 +217,7 @@ interface Candidate {
   flexMm?: number;
   bridgeSpan?: number;
   solver?: boolean;
-  solverKind?: 'port' | 'rewrite';
+  solverKind?: 'port' | 'rewrite' | 'theta';
   matching?: boolean;
 }
 
@@ -647,6 +648,52 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       overpasses,
       startEntry: 'a',
     });
+  }
+
+  // «Тета»: два круга на общем прямом участке между двумя стрелками.
+  // Это настоящее ветвление: стрелки не объезжают путь, а направляют
+  // поезд в разные круги, при этом общий участок используется в обе стороны.
+  if (
+    inv.switch >= 2 &&
+    inv.curve >= 20 &&
+    inv.straight >= 3 &&
+    inv.crossing === 0 &&
+    inv.level === 0 &&
+    inv.bridge === 0
+  ) {
+    tries++;
+    const variants = solveTheta(inv, 1500);
+    for (const solution of variants) {
+      const fp = solution.fingerprint;
+      let score = Math.abs(solution.total - target) * 6;
+      if (solution.total < target) {
+        score += (target - solution.total) * 1.5;
+      }
+      // Заметный бонус за ветвление: иначе тета проигрывает разъездам.
+      score -= 45;
+      score -= solution.counts.switch * 8;
+      if (avoid.has(fp)) score += 30;
+      score += rng() * 1.5;
+      consider({
+        build: {
+          pieces: solution.pieces,
+          joints: solution.joints,
+          startPort: { piece: 0, port: 'stem' },
+          items: [],
+          lenses: [],
+        },
+        counts: solution.counts,
+        total: solution.total,
+        fingerprint: fp,
+        nameKey: 'theta',
+        score,
+        lenses: 0,
+        overpasses: 0,
+        startEntry: 'stem',
+        solver: true,
+        solverKind: 'theta',
+      });
+    }
   }
 
   stage('template');
@@ -1128,8 +1175,9 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     splitOverpass: 0,
     overpass: 1,
     figureEight: 2,
-    doubleLoop: 3,
-    switchWeb: 4,
+    theta: 3,
+    doubleLoop: 4,
+    switchWeb: 5,
     triangleLoop: 5,
     squareLoop: 6,
     hexLoop: 7,
@@ -1197,6 +1245,19 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       );
       if (diff <= 60) return cur.matching ? cur : best;
     }
+    // Тету с общим участком предпочитаем другим формам с тем же числом
+    // стрелок, если она не проигрывает по количеству больше чем на 30 деталей.
+    if (
+      switchTarget >= 2 &&
+      (best.solverKind === 'theta') !== (cur.solverKind === 'theta')
+    ) {
+      const diff = Math.abs(
+        Math.abs(best.total - target) - Math.abs(cur.total - target),
+      );
+      if (diff <= 30) {
+        return cur.solverKind === 'theta' ? cur : best;
+      }
+    }
     // Порт-графовую сеть предпочитаем rewrite-многоугольнику, если
     // она не проигрывает по количеству больше чем на 20 деталей.
     if (
@@ -1233,6 +1294,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     'splitOverpass',
     'overpass',
     'figureEight',
+    'theta',
     'doubleLoop',
     'switchWeb',
     'dodecagon',
@@ -1416,6 +1478,10 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     const mm = Math.round(chosen.flexMm * 10) / 10;
     note =
       (note ? note + ' ' : '') + t(lang, 'gen.note.flex', { mm: String(mm) });
+  }
+
+  if (chosen.solverKind === 'theta') {
+    note = (note ? note + ' ' : '') + t(lang, 'gen.note.theta');
   }
 
   const clearance = minimumClearance(chosen.build.pieces, chosen.build.joints);

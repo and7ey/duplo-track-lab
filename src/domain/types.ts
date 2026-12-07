@@ -38,6 +38,7 @@ export type Counts = Record<PartKind, number>;
 
 export type LayoutNameKey =
   | 'doubleLoop'
+  | 'theta'
   | 'switchWeb'
   | 'passingLoop'
   | 'doublePassingLoop'
@@ -90,7 +91,7 @@ export interface LayoutModel {
   /** Форма собрана солвером сетей. */
   source?: 'solver';
   /** Каким солвером: порт-граф или rewrite. */
-  solverKind?: 'port' | 'rewrite';
+  solverKind?: 'port' | 'rewrite' | 'theta';
   /** Сеть собрана общим open-port matching. */
   matching?: boolean;
   /** Сколько кругов нужно, чтобы поезд проехал все детали. */

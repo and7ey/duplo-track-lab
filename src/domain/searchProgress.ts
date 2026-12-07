@@ -11,7 +11,12 @@ export type SearchPhase =
   /** Смена крупной стадии без новой геометрии. */
   | 'stage';
 
-export type SearchFamily = 'matching' | 'port' | 'rewrite' | 'template';
+export type SearchFamily =
+  | 'matching'
+  | 'port'
+  | 'rewrite'
+  | 'theta'
+  | 'template';
 
 export interface SearchPoint {
   x: number;

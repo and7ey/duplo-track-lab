@@ -239,6 +239,8 @@ const ru: Dict = {
     'Путепровод использует 18 кривых, поэтому на разъезды кривых уже не остаётся.',
   'gen.note.splitBridge':
     'Мост разделён на две половины, между ними {straights} на опорах.',
+  'gen.note.theta':
+    'Общий прямой участок делят два круга: стрелки выбирают, в какой круг ехать.',
   'gen.note.flex':
     'Форма собирается с небольшим натягом ~{mm} мм на стыках — это нормально для пересечения 6376.',
   'gen.rec.curves': 'Для круга нужно ещё {n}.',
@@ -248,6 +250,7 @@ const ru: Dict = {
     'Стрелки пока некуда ставить: для разъезда нужно 4 прямые подряд.',
 
   'names.doubleLoop': 'Двойная петля',
+  'names.theta': 'Два круга на общем пути',
   'names.switchWeb': 'Стрелочная сеть',
   'names.passingLoop': 'Разъезд',
   'names.doublePassingLoop': 'Двойной разъезд',
@@ -498,6 +501,8 @@ const en: Dict = {
     'The overpass uses 18 curves, so there are no curves left for switch passing loops.',
   'gen.note.splitBridge':
     'The bridge is split into two halves with {straights} on supports between them.',
+  'gen.note.theta':
+    'Two loops share the same straight run: the switches choose which loop to take.',
   'gen.note.flex':
     'This shape is assembled with a small ~{mm} mm stretch at the joints — normal for crossing 6376.',
   'gen.rec.curves': 'A closed loop needs {n} more.',
@@ -507,6 +512,7 @@ const en: Dict = {
     'Switches have nowhere to go yet: a passing loop needs 4 straights in a row.',
 
   'names.doubleLoop': 'Double loop',
+  'names.theta': 'Twin loops on a shared run',
   'names.switchWeb': 'Switch web',
   'names.passingLoop': 'Passing loop',
   'names.doublePassingLoop': 'Double passing loop',

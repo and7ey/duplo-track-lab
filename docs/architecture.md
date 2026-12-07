@@ -36,6 +36,7 @@ flowchart LR
 | `src/domain/portSolver.ts` | Порт-графовый солвер: узлы-стрелки/пересечения, открытые порты, замыкание дугами |
 | `src/domain/astar.ts` | A* по позам с occupancy-проверкой |
 | `src/domain/matchingSolver.ts` | Perfect matching открытых портов с A* и backtracking |
+| `src/domain/thetaSolver.ts` | «Тета»: два круга на общем прямом участке между двумя стрелками |
 | `src/domain/verify.ts` | Проверка портов, зазоров, сильная связность состояний, маршрут, fingerprint |
 | `src/domain/transform.ts` | Жёсткий поворот готового трека |
 | `src/domain/storage.ts` | Схема localStorage, санитайзинг, история, форматирование |
