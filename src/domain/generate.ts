@@ -1020,6 +1020,20 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     ) {
       return cur.solver ? cur : best;
     }
+    // Порт-графовую сеть предпочитаем rewrite-многоугольнику, если
+    // она не проигрывает по количеству больше чем на 20 деталей.
+    if (
+      switchTarget >= 2 &&
+      best.solverKind !== cur.solverKind &&
+      (best.solverKind === 'port' || cur.solverKind === 'port')
+    ) {
+      const diff = Math.abs(
+        Math.abs(best.total - target) - Math.abs(cur.total - target),
+      );
+      if (diff <= 20) {
+        return cur.solverKind === 'port' ? cur : best;
+      }
+    }
     // При равном числе стрелок предпочитаем явно не круглые формы.
     const bMacro = macroFamilies.has(best.nameKey);
     const cMacro = macroFamilies.has(cur.nameKey);

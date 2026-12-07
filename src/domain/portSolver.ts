@@ -123,7 +123,7 @@ function buildCrossingLens(inv: Inventory): PortSolution | null {
   cur = addSequence(b, cur, first.slice(4));
   b.connect(cur, { piece: crossing.id, port: 'c' }, false, 5);
   cur = addSequence(b, { piece: crossing.id, port: 'd' }, second);
-  b.connect(cur, { piece: crossing.id, port: 'a' }, false, 5);
+  b.connect(cur, { piece: crossing.id, port: 'a' }, false, 8);
   return solution(b.pieces, b.joints, { piece: 0, entry: 'a' });
 }
 
