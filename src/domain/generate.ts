@@ -1085,7 +1085,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       const diff = Math.abs(
         Math.abs(best.total - target) - Math.abs(cur.total - target),
       );
-      if (diff <= 20) return cur.matching ? cur : best;
+      if (diff <= 60) return cur.matching ? cur : best;
     }
     // Порт-графовую сеть предпочитаем rewrite-многоугольнику, если
     // она не проигрывает по количеству больше чем на 20 деталей.
