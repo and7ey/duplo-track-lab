@@ -16,6 +16,7 @@ import {
   type LayoutCheck,
 } from './verify';
 import { countPieces } from './builder';
+import { solveNetwork } from './networkSolver';
 import { rotatePieces } from './transform';
 import {
   countUnit,
@@ -49,6 +50,8 @@ export interface GenerateOptions {
   maxSeenTotal?: number;
   /** Приоритет максимального числа стрелок (по умолчанию включён). */
   maximizeSwitches?: boolean;
+  /** Использовать rewrite-солвер сетей (по умолчанию при наличии стрелок). */
+  useSolver?: boolean;
   /** Ротация интересных семейств; можно отключить для строгой цели. */
   variety?: boolean;
   seed?: number;
@@ -198,6 +201,7 @@ interface Candidate {
   startEntry: 'a' | 'stem';
   flexMm?: number;
   bridgeSpan?: number;
+  solver?: boolean;
 }
 
 function totalOf(counts: Counts): number {
@@ -825,6 +829,59 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     }
   }
 
+  // Rewrite-солвер: независимо строит многоугольник, случайно раздвигает
+  // стороны, ставит цепочки разъездов и мосты, затем проверяет сеть.
+  const useSolver =
+    options.useSolver ??
+    (options.variety !== false &&
+      inv.switch >= 2 &&
+      inv.curve >= 12);
+  if (useSolver) {
+    tries++;
+    const solution = solveNetwork({
+      inventory: inv,
+      target,
+      seed: (options.seed ?? 1) ^ 0x9e3779b9,
+      attempts: 24,
+      timeBudgetMs: 1200,
+    });
+    if (solution) {
+      const overpasses = countBridgeOverpasses(
+        solution.pieces,
+        solution.joints,
+      );
+      const fp = solution.fingerprint;
+      let score = Math.abs(solution.total - target) * 6;
+      if (solution.total < target) {
+        score += (target - solution.total) * 1.5;
+      }
+      score -= solution.counts.switch * 20;
+      score -= overpasses * 6;
+      // Солверные сети — это отдельный класс форм, даём им шанс
+      // появиться даже при чуть меньшем количестве деталей.
+      score -= 90;
+      if (avoid.has(fp)) score += 30;
+      consider({
+        build: {
+          pieces: solution.pieces,
+          joints: solution.joints,
+          startPort: { piece: 0, port: 'a' },
+          items: [],
+          lenses: [],
+        },
+        counts: solution.counts,
+        total: solution.total,
+        fingerprint: fp,
+        nameKey: solution.nameKey,
+        score,
+        lenses: Math.floor(solution.counts.switch / 2),
+        overpasses,
+        startEntry: 'a',
+        solver: true,
+      });
+    }
+  }
+
   if (!candidates.length) {
     return {
       ok: false,
@@ -886,6 +943,17 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       best.counts.switch !== cur.counts.switch
     ) {
       return cur.counts.switch > best.counts.switch ? cur : best;
+    }
+    // Солверную сеть предпочитаем, если она не проигрывает по количеству
+    // больше чем на 20 деталей: это отдельный класс форм.
+    if (
+      switchTarget >= 2 &&
+      best.solver !== cur.solver &&
+      Math.abs(
+        Math.abs(best.total - target) - Math.abs(cur.total - target),
+      ) <= 20
+    ) {
+      return cur.solver ? cur : best;
     }
     // При равном числе стрелок предпочитаем явно не круглые формы.
     const bMacro = macroFamilies.has(best.nameKey);
@@ -1012,6 +1080,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     overpasses: chosen.overpasses,
     flexMm: chosen.flexMm,
     bridgeSpan: chosen.bridgeSpan,
+    source: chosen.solver ? 'solver' : undefined,
     lapsToCover: chosenCheck.lapsToCover,
     startEntry: chosen.startEntry,
   };
