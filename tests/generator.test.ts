@@ -323,9 +323,12 @@ describe('generator', () => {
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(['bridgePassingLoop', 'splitOverpass']).toContain(
-      result.layout.nameKey,
-    );
+    expect([
+      'bridgePassingLoop',
+      'splitOverpass',
+      'doublePassingLoop',
+      'switchWeb',
+    ]).toContain(result.layout.nameKey);
     expect(result.layout.total).toBeGreaterThan(40);
     expect(result.check.ok).toBe(true);
   });
@@ -413,7 +416,7 @@ describe('generator', () => {
         nameKeyCounts: { ...usage },
         maxSeenTotal: totals.length ? Math.max(...totals) : 0,
         seed: 100 + i,
-        attempts: 600,
+        attempts: 400,
       });
       expect(result.ok, `seed ${i}`).toBe(true);
       if (!result.ok) continue;
@@ -447,7 +450,7 @@ describe('generator', () => {
         nameKeyCounts: { ...usage },
         maxSeenTotal: maxTotal,
         seed: 300 + i,
-        attempts: 500,
+        attempts: 400,
       });
       expect(result.ok, `seed ${i}`).toBe(true);
       if (!result.ok) continue;

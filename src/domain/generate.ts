@@ -291,7 +291,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   );
   const attempts =
     options.attempts ??
-    (inventoryTotal(inv) >= 120 ? 500 : 900);
+    (inventoryTotal(inv) >= 120 ? 400 : 900);
   const avoid = options.avoid ?? new Set<string>();
   const maxPairs = Math.min(16, Math.floor((inv.curve - 12) / 4));
   // Каждый разъезд добавляет 4 кривые к базовым 12, поэтому число разъездов
