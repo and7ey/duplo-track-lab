@@ -155,20 +155,27 @@ export function hasCollisions(
   const boxes = lines.map((paths) => {
     const all = paths.flat();
     const b = pointsBBox(all);
+    // У переезда широкая площадка: держим больший запас для всех bbox,
+    // чтобы не отсечь потенциально конфликтующую пару.
+    const pad = Math.max(limit, 100);
     return {
-      minX: b.minX - limit,
-      minY: b.minY - limit,
-      maxX: b.maxX + limit,
-      maxY: b.maxY + limit,
+      minX: b.minX - pad,
+      minY: b.minY - pad,
+      maxX: b.maxX + pad,
+      maxY: b.maxY + pad,
     };
   });
   for (let i = 0; i < pieces.length; i++) {
     for (let j = i + 1; j < pieces.length; j++) {
       if (piecesTouch(i, j, joints)) continue;
       if (boxesApart(boxes[i], boxes[j], 0)) continue;
+      const pairLimit =
+        pieces[i].kind === 'level' || pieces[j].kind === 'level'
+          ? 100
+          : limit;
       for (const a of lines[i]) {
         for (const b of lines[j]) {
-          if (polylineCloserThan(a, b, limit)) return true;
+          if (polylineCloserThan(a, b, pairLimit)) return true;
         }
       }
     }
@@ -341,7 +348,7 @@ export function checkLayout(
   }
 
   const clearance = minimumClearance(pieces, joints);
-  if (Number.isFinite(clearance) && clearance < CLEARANCE_LIMIT) {
+  if (hasCollisions(pieces, joints)) {
     reasons.push(
       `Рельсы слишком близко друг к другу: ${clearance.toFixed(1)} мм`,
     );
