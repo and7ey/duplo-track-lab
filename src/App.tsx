@@ -35,6 +35,7 @@ import { InventoryPanel } from './components/InventoryPanel';
 import { TrackCanvas } from './components/TrackCanvas';
 import { HistoryModal } from './components/HistoryModal';
 import { TrackThumb } from './components/TrackThumb';
+import { SearchBackdrop } from './components/SearchBackdrop';
 import { PartIcon } from './components/PieceShape';
 
 function inventoryEquals(a: Inventory, b: Inventory): boolean {
@@ -108,6 +109,7 @@ export default function App() {
     setRepeat(null);
     setPlaying(false);
     setSelected(null);
+    const startedAt = performance.now();
 
     window.setTimeout(() => {
       try {
@@ -155,8 +157,12 @@ export default function App() {
         });
         console.error(err);
       } finally {
-        busyRef.current = false;
-        setBusy(false);
+        // Даём анимации поиска проявиться даже на быстрых наборах.
+        const wait = Math.max(0, 1100 - (performance.now() - startedAt));
+        window.setTimeout(() => {
+          busyRef.current = false;
+          setBusy(false);
+        }, wait);
       }
     }, 40);
   };
@@ -458,6 +464,7 @@ export default function App() {
             )}
             {busy && (
               <div className="busy-veil" aria-live="polite">
+                <SearchBackdrop variant={state.history.length} />
                 <span className="spinner" />
                 <span>{t(lang, 'stage.busy')}</span>
               </div>
@@ -491,9 +498,11 @@ export default function App() {
             </div>
           )}
 
-          {note && <div className="callout soft-callout">{note}</div>}
+          {!busy && note && (
+            <div className="callout soft-callout">{note}</div>
+          )}
 
-          {repeat && (
+          {!busy && repeat && (
             <div className="callout repeat-callout">
               <div>
                 <strong>

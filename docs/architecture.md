@@ -43,6 +43,7 @@ flowchart LR
 | `src/components/InventoryPanel.tsx` | Инвентарь, пресеты, ползунок, кнопка генерации |
 | `src/components/HistoryModal.tsx` | Список сохранённых треков |
 | `src/components/TrackThumb.tsx` | Лёгкая миниатюра трека для истории |
+| `src/components/SearchBackdrop.tsx` | Декоративная анимация поиска под загрузочным слоем |
 
 ## Данные
 
