@@ -17,6 +17,7 @@ import {
 } from './verify';
 import { countPieces } from './builder';
 import { solveNetwork } from './networkSolver';
+import { solvePortGraph } from './portSolver';
 import { rotatePieces } from './transform';
 import {
   countUnit,
@@ -52,6 +53,8 @@ export interface GenerateOptions {
   maximizeSwitches?: boolean;
   /** Использовать rewrite-солвер сетей (по умолчанию при наличии стрелок). */
   useSolver?: boolean;
+  /** Использовать порт-графовый солвер (dogbone/восьмёрка). */
+  usePortSolver?: boolean;
   /** Ротация интересных семейств; можно отключить для строгой цели. */
   variety?: boolean;
   seed?: number;
@@ -202,6 +205,7 @@ interface Candidate {
   flexMm?: number;
   bridgeSpan?: number;
   solver?: boolean;
+  solverKind?: 'port' | 'rewrite';
 }
 
 function totalOf(counts: Counts): number {
@@ -829,6 +833,56 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     }
   }
 
+  // Порт-графовый солвер: собирает узлы (стрелки/пересечения) и замыкает
+  // открытые порты дугами. Сейчас это dogbone и восьмёрка через 6376.
+  const usePortSolver =
+    options.usePortSolver ??
+    (options.variety !== false &&
+      (inv.switch >= 2 || inv.crossing >= 1));
+  if (usePortSolver) {
+    tries++;
+    const solution = solvePortGraph({
+      inventory: inv,
+      seed: options.seed ?? 1,
+    });
+    if (solution) {
+      const fp = solution.fingerprint;
+      const startEntry = solution.counts.crossing > 0 ? 'a' : 'stem';
+      const bbox = layoutBBox(solution.pieces);
+      let score = Math.abs(solution.total - target) * 6;
+      if (solution.total < target) {
+        score += (target - solution.total) * 1.5;
+      }
+      score -= solution.counts.switch * 20;
+      score -= 20;
+      if (avoid.has(fp)) score += 30;
+      consider({
+        build: {
+          pieces: solution.pieces,
+          joints: solution.joints,
+          startPort: { piece: 0, port: startEntry },
+          items: [],
+          lenses: [],
+        },
+        counts: solution.counts,
+        total: solution.total,
+        fingerprint: fp,
+        nameKey: nameKeyForLayout(solution.pieces, bbox, 1),
+        score,
+        lenses: Math.floor(solution.counts.switch / 2),
+        overpasses: countBridgeOverpasses(
+          solution.pieces,
+          solution.joints,
+        ),
+        startEntry,
+        flexMm:
+          solution.counts.crossing > 0 ? 9.2 : undefined,
+        solver: true,
+        solverKind: 'port',
+      });
+    }
+  }
+
   // Rewrite-солвер: независимо строит многоугольник, случайно раздвигает
   // стороны, ставит цепочки разъездов и мосты, затем проверяет сеть.
   const useSolver =
@@ -878,6 +932,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
         overpasses,
         startEntry: 'a',
         solver: true,
+        solverKind: 'rewrite',
       });
     }
   }
@@ -1081,6 +1136,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     flexMm: chosen.flexMm,
     bridgeSpan: chosen.bridgeSpan,
     source: chosen.solver ? 'solver' : undefined,
+    solverKind: chosen.solverKind,
     lapsToCover: chosenCheck.lapsToCover,
     startEntry: chosen.startEntry,
   };
