@@ -56,6 +56,8 @@ function countsLine(record: LayoutRecord, lang: AppState['lang']): string {
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadState(DEFAULT_INVENTORY));
   const [busy, setBusy] = useState(false);
+  // Вариант фоновой формы фиксируется на старте поиска.
+  const [searchVariant, setSearchVariant] = useState(0);
   const [error, setError] = useState<GenerateFailure | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [repeat, setRepeat] = useState<'history' | 'simple-oval' | null>(null);
@@ -109,6 +111,7 @@ export default function App() {
     setRepeat(null);
     setPlaying(false);
     setSelected(null);
+    setSearchVariant(state.history.length);
     const startedAt = performance.now();
 
     window.setTimeout(() => {
@@ -466,7 +469,7 @@ export default function App() {
               <div className="busy-veil" aria-live="polite">
                 <SearchBackdrop
                   inventory={state.inventory}
-                  variant={state.history.length}
+                  variant={searchVariant}
                 />
                 <span className="spinner" />
                 <span>{t(lang, 'stage.busy')}</span>
