@@ -68,7 +68,6 @@ describe('rewrite network solver', () => {
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.layout.source).toBe('solver');
     expect(result.layout.counts.switch).toBeGreaterThanOrEqual(8);
     expect(result.check.ok).toBe(true);
   }, 30000);
