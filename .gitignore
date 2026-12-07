@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.vite/
+research/
+.DS_Store
+*.local
+.env
+.env.*
+!.env.example

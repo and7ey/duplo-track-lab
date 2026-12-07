@@ -1,0 +1,177 @@
+import type { Inventory, LayoutRecord } from './types';
+
+const STORAGE_KEY = 'duplo-track-lab:v1';
+const MAX_HISTORY = 48;
+
+export interface AppState {
+  version: 1;
+  inventory: Inventory;
+  fraction: number;
+  history: LayoutRecord[];
+  currentId: string | null;
+  numbers: boolean;
+  route: boolean;
+}
+
+export function defaultState(inventory: Inventory, fraction: number): AppState {
+  return {
+    version: 1,
+    inventory,
+    fraction,
+    history: [],
+    currentId: null,
+    numbers: true,
+    route: true,
+  };
+}
+
+function isInt(n: unknown, min = 0, max = 999): n is number {
+  return typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max && Number.isInteger(n);
+}
+
+function sanitizeInventory(raw: unknown): Inventory | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (
+    !isInt(r.straight) ||
+    !isInt(r.curve) ||
+    !isInt(r.switch) ||
+    !isInt(r.level)
+  ) {
+    return null;
+  }
+  return {
+    straight: r.straight,
+    curve: r.curve,
+    switch: r.switch,
+    level: r.level,
+  };
+}
+
+function sanitizeRecord(raw: unknown): LayoutRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== 'string' || !isInt(r.createdAt, 0, 1e15)) return null;
+  const inventory = sanitizeInventory(r.inventory);
+  if (!inventory) return null;
+  const layout = r.layout as Record<string, unknown> | undefined;
+  if (
+    !layout ||
+    !Array.isArray(layout.pieces) ||
+    !Array.isArray(layout.joints) ||
+    typeof layout.fingerprint !== 'string' ||
+    !layout.pieces.length
+  ) {
+    return null;
+  }
+  return raw as unknown as LayoutRecord;
+}
+
+export function loadState(fallbackInventory: Inventory): AppState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultState(fallbackInventory, 1);
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const inventory = sanitizeInventory(parsed.inventory) ?? fallbackInventory;
+    const fraction =
+      typeof parsed.fraction === 'number' && parsed.fraction >= 0.2 && parsed.fraction <= 1
+        ? parsed.fraction
+        : 1;
+    const historyRaw = Array.isArray(parsed.history) ? parsed.history : [];
+    const history = historyRaw
+      .map(sanitizeRecord)
+      .filter((r): r is LayoutRecord => r !== null)
+      .slice(0, MAX_HISTORY);
+    const currentId =
+      typeof parsed.currentId === 'string' &&
+      history.some((h) => h.id === parsed.currentId)
+        ? parsed.currentId
+        : history[0]?.id ?? null;
+    return {
+      version: 1,
+      inventory,
+      fraction,
+      history,
+      currentId,
+      numbers: parsed.numbers !== false,
+      route: parsed.route !== false,
+    };
+  } catch {
+    return defaultState(fallbackInventory, 1);
+  }
+}
+
+export function saveState(state: AppState): void {
+  try {
+    const trimmed: AppState = {
+      ...state,
+      history: state.history.slice(0, MAX_HISTORY),
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed));
+  } catch {
+    // Переполнение хранилища или приватный режим — приложение продолжает работать.
+  }
+}
+
+export function newRecord(
+  inventory: Inventory,
+  fraction: number,
+  layout: LayoutRecord['layout'],
+): LayoutRecord {
+  return {
+    id:
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `track-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    createdAt: Date.now(),
+    inventory: { ...inventory },
+    fraction,
+    layout,
+  };
+}
+
+/** Отпечатки треков за последние дни — чтобы не повторяться. */
+export function recentFingerprints(
+  history: LayoutRecord[],
+  days = 12,
+): Set<string> {
+  const since = Date.now() - days * 24 * 60 * 60 * 1000;
+  const set = new Set<string>();
+  for (const record of history) {
+    if (record.createdAt >= since) set.add(record.layout.fingerprint);
+  }
+  return set;
+}
+
+export function formatDate(ts: number): string {
+  const d = new Date(ts);
+  const today = new Date();
+  const sameDay =
+    d.getDate() === today.getDate() &&
+    d.getMonth() === today.getMonth() &&
+    d.getFullYear() === today.getFullYear();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const isYesterday =
+    d.getDate() === yesterday.getDate() &&
+    d.getMonth() === yesterday.getMonth() &&
+    d.getFullYear() === yesterday.getFullYear();
+  const time = d.toLocaleTimeString('ru-RU', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  if (sameDay) return `сегодня, ${time}`;
+  if (isYesterday) return `вчера, ${time}`;
+  return d.toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
+export function plural(n: number, one: string, few: string, many: string): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return few;
+  return many;
+}

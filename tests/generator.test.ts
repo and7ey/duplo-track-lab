@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest';
+import { generateLayout } from '../src/domain/generate';
+import { LayoutBuilder } from '../src/domain/builder';
+import { checkLayout } from '../src/domain/verify';
+import type { Inventory } from '../src/domain/types';
+
+const inv = (partial: Partial<Inventory>): Inventory => ({
+  straight: 0,
+  curve: 0,
+  switch: 0,
+  level: 0,
+  ...partial,
+});
+
+describe('geometry', () => {
+  it('12 curves make a closed circle', () => {
+    const b = new LayoutBuilder();
+    const half = Array.from({ length: 6 }, () => ({
+      kind: 'curve' as const,
+      turn: 1 as const,
+    }));
+    const built = b.buildLoop([...half, ...half], []);
+    expect(built.pieces).toHaveLength(12);
+    expect(built.joints).toHaveLength(12);
+    const check = checkLayout(built.pieces, built.joints, { piece: 0, entry: 'a' });
+    expect(check.ok).toBe(true);
+    expect(check.lapsToCover).toBe(1);
+    const w = check.bbox.maxX - check.bbox.minX;
+    const h = check.bbox.maxY - check.bbox.minY;
+    // 12 curves: внешний диаметр 576 мм + запас на ширину полотна.
+    expect(w).toBeGreaterThan(560);
+    expect(w).toBeLessThan(680);
+    expect(Math.abs(w - h)).toBeLessThan(2);
+  });
+
+  it('a 4-straight run can become a passing loop', () => {
+    const b = new LayoutBuilder();
+    const half = [
+      ...Array.from({ length: 3 }, () => ({
+        kind: 'curve' as const,
+        turn: 1 as const,
+      })),
+      ...Array.from({ length: 4 }, () => ({ kind: 'straight' as const })),
+      ...Array.from({ length: 3 }, () => ({
+        kind: 'curve' as const,
+        turn: 1 as const,
+      })),
+    ];
+    const items = [...half, ...half];
+    const built = b.buildLoop(items, [{ index: 3, count: 4 }]);
+    expect(built.pieces).toHaveLength(22);
+    expect(built.pieces.filter((p) => p.kind === 'switch')).toHaveLength(2);
+    const check = checkLayout(built.pieces, built.joints, { piece: 0, entry: 'a' });
+    expect(check.ok).toBe(true);
+    expect(check.lapsToCover).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('generator', () => {
+  it('builds an oval from 12 curves and 2 straights', () => {
+    const result = generateLayout({
+      inventory: inv({ curve: 12, straight: 2 }),
+      fraction: 1,
+      seed: 42,
+      attempts: 300,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.counts.curve).toBe(12);
+    expect(result.layout.counts.straight).toBe(2);
+    expect(result.layout.total).toBe(14);
+    expect(result.check.ok).toBe(true);
+  });
+
+  it('uses switches on a passing-loop sized box', () => {
+    const result = generateLayout({
+      inventory: inv({ curve: 22, straight: 3, switch: 2, level: 1 }),
+      fraction: 1,
+      seed: 7,
+      attempts: 900,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.counts.switch).toBeGreaterThan(0);
+    expect(result.layout.counts.curve).toBeGreaterThanOrEqual(12);
+    expect(result.layout.counts.level).toBe(1);
+    expect(result.check.ok).toBe(true);
+    expect(result.layout.bbox.maxX - result.layout.bbox.minX).toBeGreaterThanOrEqual(
+      result.layout.bbox.maxY - result.layout.bbox.minY,
+    );
+  });
+
+  it('can make a teardrop when there are no straights', () => {
+    const result = generateLayout({
+      inventory: inv({ curve: 20, switch: 2 }),
+      fraction: 1,
+      seed: 3,
+      attempts: 300,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.counts.switch).toBe(2);
+    expect(result.layout.counts.curve).toBe(20);
+    expect(result.check.ok).toBe(true);
+  });
+
+  it('reports missing curves for a 10882-only box', () => {
+    const result = generateLayout({
+      inventory: inv({ curve: 10, straight: 1, switch: 2, level: 1 }),
+      fraction: 1,
+      seed: 1,
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.missingCurves).toBe(2);
+  });
+
+  it('stays within inventory across many seeds', { timeout: 30000 }, () => {
+    const inventory = inv({ curve: 24, straight: 6, switch: 4, level: 1 });
+    for (let seed = 1; seed <= 30; seed++) {
+      const result = generateLayout({
+        inventory,
+        fraction: [0.25, 0.5, 0.75, 1][seed % 4],
+        seed,
+        attempts: 400,
+      });
+      expect(result.ok, `seed ${seed}`).toBe(true);
+      if (!result.ok) continue;
+      const c = result.layout.counts;
+      expect(c.straight).toBeLessThanOrEqual(inventory.straight);
+      expect(c.curve).toBeLessThanOrEqual(inventory.curve);
+      expect(c.switch).toBeLessThanOrEqual(inventory.switch);
+      expect(c.level).toBeLessThanOrEqual(inventory.level);
+      expect(result.check.ok, `seed ${seed} check`).toBe(true);
+      expect(result.layout.counts.curve).toBeGreaterThanOrEqual(12);
+    }
+  });
+});
