@@ -91,6 +91,8 @@ export interface LayoutModel {
   source?: 'solver';
   /** Каким солвером: порт-граф или rewrite. */
   solverKind?: 'port' | 'rewrite';
+  /** Сеть собрана общим open-port matching. */
+  matching?: boolean;
   /** Сколько кругов нужно, чтобы поезд проехал все детали. */
   lapsToCover: number;
   /** С какого порта начинается маршрут (у двойной петли — со стебля). */

@@ -373,6 +373,7 @@ describe('generator', () => {
       fraction: 1,
       nameKeyCounts: { overpass: 3, splitOverpass: 3 },
       maxSeenTotal: 100,
+      usePortSolver: false,
       seed: 52,
       attempts: 600,
     });
