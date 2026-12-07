@@ -1,10 +1,18 @@
 import type { Inventory, LayoutRecord } from './types';
+import { layoutFingerprint } from './verify';
+import {
+  detectLang,
+  isLang,
+  t,
+  type Lang,
+} from '../i18n';
 
 const STORAGE_KEY = 'duplo-track-lab:v1';
 const MAX_HISTORY = 48;
 
 export interface AppState {
   version: 1;
+  lang: Lang;
   inventory: Inventory;
   fraction: number;
   history: LayoutRecord[];
@@ -13,9 +21,14 @@ export interface AppState {
   route: boolean;
 }
 
-export function defaultState(inventory: Inventory, fraction: number): AppState {
+export function defaultState(
+  inventory: Inventory,
+  fraction: number,
+  lang: Lang = detectLang(),
+): AppState {
   return {
     version: 1,
+    lang,
     inventory,
     fraction,
     history: [],
@@ -45,6 +58,7 @@ function sanitizeInventory(raw: unknown): Inventory | null {
     curve: r.curve,
     switch: r.switch,
     level: r.level,
+    bridge: isInt(r.bridge) ? r.bridge : 0,
   };
 }
 
@@ -89,6 +103,7 @@ export function loadState(fallbackInventory: Inventory): AppState {
         : history[0]?.id ?? null;
     return {
       version: 1,
+      lang: isLang(parsed.lang) ? parsed.lang : detectLang(),
       inventory,
       fraction,
       history,
@@ -138,12 +153,32 @@ export function recentFingerprints(
   const since = Date.now() - days * 24 * 60 * 60 * 1000;
   const set = new Set<string>();
   for (const record of history) {
-    if (record.createdAt >= since) set.add(record.layout.fingerprint);
+    if (record.createdAt >= since) {
+      set.add(layoutFingerprint(record.layout.pieces));
+    }
   }
   return set;
 }
 
-export function formatDate(ts: number): string {
+/** Все формы истории — для определения повторов. */
+export function historyFingerprints(history: LayoutRecord[]): Set<string> {
+  return new Set(history.map((r) => layoutFingerprint(r.layout.pieces)));
+}
+
+/** Был ли уже простой овал 12 кривых + 2 прямые/переезда. */
+export function hasSimpleOval(history: LayoutRecord[]): boolean {
+  return history.some((r) => {
+    const c = r.layout.counts;
+    return (
+      c.switch === 0 &&
+      (c.bridge ?? 0) === 0 &&
+      c.curve === 12 &&
+      c.straight + c.level === 2
+    );
+  });
+}
+
+export function formatDate(ts: number, lang: Lang = 'ru'): string {
   const d = new Date(ts);
   const today = new Date();
   const sameDay =
@@ -156,22 +191,14 @@ export function formatDate(ts: number): string {
     d.getDate() === yesterday.getDate() &&
     d.getMonth() === yesterday.getMonth() &&
     d.getFullYear() === yesterday.getFullYear();
-  const time = d.toLocaleTimeString('ru-RU', {
+  const time = d.toLocaleTimeString(lang === 'ru' ? 'ru-RU' : 'en-GB', {
     hour: '2-digit',
     minute: '2-digit',
   });
-  if (sameDay) return `сегодня, ${time}`;
-  if (isYesterday) return `вчера, ${time}`;
-  return d.toLocaleDateString('ru-RU', {
+  if (sameDay) return t(lang, 'date.today', { time });
+  if (isYesterday) return t(lang, 'date.yesterday', { time });
+  return d.toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en-GB', {
     day: 'numeric',
     month: 'short',
   });
-}
-
-export function plural(n: number, one: string, few: string, many: string): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return one;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return few;
-  return many;
 }

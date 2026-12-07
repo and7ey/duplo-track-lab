@@ -40,9 +40,11 @@ export function TrackThumb({ layout }: { layout: LayoutModel }) {
               ? '#e14b3b'
               : p.kind === 'level'
                 ? '#b99a63'
-                : p.kind === 'curve'
-                  ? '#8b93a2'
-                  : '#4d5666'
+                : p.kind === 'bridge'
+                  ? '#8c7a5e'
+                  : p.kind === 'curve'
+                    ? '#8b93a2'
+                    : '#4d5666'
           }
           strokeWidth={9}
           strokeLinecap="round"

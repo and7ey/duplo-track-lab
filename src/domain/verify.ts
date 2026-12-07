@@ -7,11 +7,18 @@ import {
   worldPort,
   distance,
   normDeg,
+  rotate,
   type PartKind,
   type Pose,
   type Vec,
 } from './geometry';
-import type { BBox, Joint, PieceModel, PortRef } from './types';
+import type {
+  BBox,
+  Joint,
+  LayoutNameKey,
+  PieceModel,
+  PortRef,
+} from './types';
 
 export interface Traversal {
   piece: number;
@@ -64,9 +71,13 @@ export function layoutBBox(pieces: PieceModel[]): BBox {
       for (const p of path.points) add(toWorld(piece, p));
     }
     for (const port of Object.values(piece.ports)) add(port);
-    // Площадка переезда шире полотна, её тоже нужно вписывать в экран.
+    // Площадка переезда и боковые фермы моста шире полотна.
     const pad =
-      piece.kind === 'level' ? 88 : MM.trackWidth / 2 + 10;
+      piece.kind === 'level'
+        ? 88
+        : piece.kind === 'bridge'
+          ? 54
+          : MM.trackWidth / 2 + 10;
     if (Number.isFinite(pMinX)) {
       minX = Math.min(minX, pMinX - pad);
       minY = Math.min(minY, pMinY - pad);
@@ -431,48 +442,64 @@ export function checkLayout(
   };
 }
 
-/** Подпись геометрии, устойчивая к повороту на 180° и отражению. */
+/**
+ * Каноническая подпись формы: одинакова для повёрнутого, сдвинутого и
+ * отражённого трека. Нормируем все детали в систему каждой детали и берём
+ * лексикографически минимальный вариант. Так «один и тот же овал, повёрнутый
+ * иначе» получает одинаковый отпечаток.
+ */
 export function layoutFingerprint(pieces: PieceModel[]): string {
-  const sig = (mirror: boolean) => {
+  if (!pieces.length) return '';
+  const signature = (origin: PieceModel, mirror: boolean): string => {
     const rows = pieces.map((p) => {
-      const x = mirror ? -p.x : p.x;
-      const h = mirror ? normDeg(-p.heading) : p.heading;
+      const rel = rotate(p.x - origin.x, p.y - origin.y, -origin.heading);
+      const x = mirror ? -rel.x : rel.x;
+      const h = normDeg(p.heading - origin.heading);
       return [
         p.kind,
         Math.round(x),
-        Math.round(p.y),
-        Math.round(normDeg(h) / 5) * 5,
+        Math.round(rel.y),
+        Math.round((mirror ? normDeg(-h) : h) / 5) * 5,
       ].join(':');
     });
     return rows.sort().join('|');
   };
-  const a = sig(false);
-  const b = sig(true);
-  return a < b ? a : b;
+  let best = '';
+  for (const origin of pieces) {
+    const a = signature(origin, false);
+    if (!best || a < best) best = a;
+    const b = signature(origin, true);
+    if (b < best) best = b;
+  }
+  return best;
 }
 
-export function nameForLayout(
+export function nameKeyForLayout(
   pieces: PieceModel[],
   bbox: BBox,
   laps: number,
-): string {
-  const counts = { straight: 0, curve: 0, switch: 0, level: 0 };
+): LayoutNameKey {
+  const counts = { straight: 0, curve: 0, switch: 0, level: 0, bridge: 0 };
   for (const p of pieces) counts[p.kind] += 1;
   const w = bbox.maxX - bbox.minX;
   const h = bbox.maxY - bbox.minY;
   const aspect = Math.max(w, h) / Math.max(1, Math.min(w, h));
+  if (counts.bridge > 0) {
+    if (counts.switch >= 2) return 'bridgePassingLoop';
+    return 'bridgeLoop';
+  }
   if (counts.switch >= 2 && counts.curve >= 20 && counts.straight === 0) {
-    return 'Двойная петля';
+    return 'doubleLoop';
   }
   if (counts.switch >= 2) {
-    return counts.switch >= 4 ? 'Двойной разъезд' : 'Разъезд';
+    return counts.switch >= 4 ? 'doublePassingLoop' : 'passingLoop';
   }
   if (counts.curve === 12 && counts.straight + counts.level === 0) {
-    return 'Кружок';
+    return 'circle';
   }
-  if (aspect > 1.9) return laps > 1 ? 'Длинная петля' : 'Стадион';
-  if (counts.curve > 16) return 'Полянка';
-  return 'Овал';
+  if (aspect > 1.9) return laps > 1 ? 'longLoop' : 'stadium';
+  if (counts.curve > 16) return 'field';
+  return 'oval';
 }
 
 /**
@@ -494,4 +521,5 @@ export const KIND_LABELS: Record<PartKind, string> = {
   curve: PARTS.curve.label,
   switch: PARTS.switch.label,
   level: PARTS.level.label,
+  bridge: PARTS.bridge.label,
 };

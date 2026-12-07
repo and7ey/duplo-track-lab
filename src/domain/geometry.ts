@@ -15,7 +15,7 @@
  *     ветками на расстоянии 2·34.3 ≈ 68.6 мм.
  */
 
-export type PartKind = 'straight' | 'curve' | 'switch' | 'level';
+export type PartKind = 'straight' | 'curve' | 'switch' | 'level' | 'bridge';
 
 export const MM = {
   straight: 128,
@@ -23,6 +23,10 @@ export const MM = {
   curveTurn: 30,
   curveLateral: 256 - 128 * Math.sqrt(3),
   trackWidth: 64,
+  /** Комплект моста 6392+6393: 2 пандуса и 2 арки = 8 прямых. */
+  bridgeLength: 1024,
+  bridgeParts: 4,
+  bridgeHeight: 76.8,
 } as const;
 
 export interface Vec {
@@ -91,6 +95,15 @@ export const PARTS: Record<PartKind, PartDef> = {
       { id: 'stem', x: 0, y: 0, h: 180 },
       { id: 'l', x: MM.straight, y: MM.curveLateral, h: MM.curveTurn },
       { id: 'r', x: MM.straight, y: -MM.curveLateral, h: -MM.curveTurn },
+    ],
+  },
+  bridge: {
+    kind: 'bridge',
+    label: 'мост',
+    plural: 'мосты',
+    ports: [
+      { id: 'a', x: 0, y: 0, h: 180 },
+      { id: 'b', x: MM.bridgeLength, y: 0, h: 0 },
     ],
   },
 };
@@ -203,6 +216,14 @@ export function localPaths(kind: PartKind): LocalPath[] {
     case 'level': {
       const a = { x: 0, y: 0 };
       const b = { x: MM.straight, y: 0 };
+      return [
+        { from: 'a', to: 'b', points: [a, b] },
+        { from: 'b', to: 'a', points: [b, a] },
+      ];
+    }
+    case 'bridge': {
+      const a = { x: 0, y: 0 };
+      const b = { x: MM.bridgeLength, y: 0 };
       return [
         { from: 'a', to: 'b', points: [a, b] },
         { from: 'b', to: 'a', points: [b, a] },

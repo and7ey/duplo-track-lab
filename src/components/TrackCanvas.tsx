@@ -14,6 +14,7 @@ import {
 } from '../domain/geometry';
 import type { LayoutModel, PieceModel } from '../domain/types';
 import type { LayoutCheck } from '../domain/verify';
+import { countUnit, layoutName, t, type Lang } from '../i18n';
 import { HitPath, PieceShape } from './PieceShape';
 
 interface Size {
@@ -29,6 +30,7 @@ interface ViewBox {
 }
 
 interface TrackCanvasProps {
+  lang: Lang;
   layout: LayoutModel;
   check: LayoutCheck;
   numbers: boolean;
@@ -36,6 +38,7 @@ interface TrackCanvasProps {
   playing: boolean;
   selected: number | null;
   onSelect: (id: number | null) => void;
+  onToggleSwitch: (id: number) => void;
   onTogglePlay: () => void;
 }
 
@@ -86,29 +89,70 @@ function pieceLabelPos(piece: PieceModel): Vec {
   }
 }
 
+/**
+ * Паровозик в виде сверху: симметричный корпус, котёл, кабина с пупырышками
+ * DUPLO, колёса по бокам. Локальные координаты — нос смотрит в +x.
+ */
 function TrainShape() {
+  const studs = [
+    [-45, -10],
+    [-45, 10],
+    [-30, -10],
+    [-30, 10],
+    [-15, -10],
+    [-15, 10],
+  ];
   return (
     <g>
-      <ellipse cx={-4} cy={0} rx={56} ry={34} fill="#1d2a44" opacity={0.12} />
-      {/* вагон */}
-      <rect x={-48} y={-24} width={96} height={48} rx={12} fill="#2a9d8f" stroke="#1f7c71" strokeWidth={2} />
-      <rect x={-40} y={-17} width={34} height={26} rx={5} fill="#eaf6f4" />
-      <rect x={2} y={-17} width={38} height={26} rx={5} fill="#eaf6f4" />
-      <rect x={-44} y={-26} width={88} height={9} rx={4} fill="#f2b705" />
-      {/* труба и кабина */}
-      <rect x={16} y={-40} width={22} height={18} rx={5} fill="#e14b3b" />
-      <rect x={22} y={-49} width={10} height={14} rx={3} fill="#1d2a44" />
-      <circle cx={-30} cy={26} r={10} fill="#1d2a44" />
-      <circle cx={-30} cy={26} r={4} fill="#8792a6" />
-      <circle cx={18} cy={26} r={10} fill="#1d2a44" />
-      <circle cx={18} cy={26} r={4} fill="#8792a6" />
-      <circle cx={44} cy={-4} r={5} fill="#fff4c2" />
-      <circle cx={-52} cy={-6} r={4} fill="#e14b3b" />
+      <ellipse cx={-2} cy={5} rx={66} ry={29} fill="#1d2a44" opacity={0.18} />
+      {/* тележка / рама */}
+      <rect
+        x={-58}
+        y={-23}
+        width={120}
+        height={46}
+        rx={14}
+        fill="#24324d"
+        stroke="#fffdf7"
+        strokeWidth={2.5}
+      />
+      {/* котёл */}
+      <rect x={2} y={-17} width={48} height={34} rx={12} fill="#e14b3b" />
+      <rect x={10} y={-12} width={32} height={24} rx={9} fill="#f26a4f" />
+      <circle cx={40} cy={0} r={9} fill="#24324d" />
+      <circle cx={40} cy={0} r={5} fill="#8792a6" />
+      <circle cx={40} cy={0} r={2} fill="#d7dde6" />
+      {/* кабина */}
+      <rect x={-58} y={-20} width={54} height={40} rx={10} fill="#f2b705" stroke="#c89605" strokeWidth={2} />
+      <rect x={-52} y={-14} width={42} height={28} rx={7} fill="#ffd95a" />
+      {studs.map(([x, y]) => (
+        <g key={`${x}:${y}`}>
+          <circle cx={x} cy={y} r={5} fill="#f7c93d" stroke="#c89605" strokeWidth={1.4} />
+          <circle cx={x - 1} cy={y - 1} r={1.8} fill="#fff2b8" />
+        </g>
+      ))}
+      {/* труба сверху, ближе к носу */}
+      <circle cx={26} cy={0} r={8} fill="#1d2a44" />
+      <circle cx={26} cy={0} r={4} fill="#59647a" />
+      {/* передние фары */}
+      <circle cx={51} cy={-13} r={3.5} fill="#fff4c2" />
+      <circle cx={51} cy={13} r={3.5} fill="#fff4c2" />
+      {/* колёса, выглядывающие по бокам */}
+      {[-38, -12, 24, 46].map((x) => (
+        <g key={`w${x}`}>
+          <rect x={x - 7} y={-27} width={14} height={7} rx={3} fill="#111a2c" />
+          <rect x={x - 7} y={20} width={14} height={7} rx={3} fill="#111a2c" />
+        </g>
+      ))}
+      {/* сцепка */}
+      <rect x={59} y={-5} width={9} height={10} rx={3} fill="#111a2c" />
+      <rect x={-67} y={-5} width={9} height={10} rx={3} fill="#111a2c" />
     </g>
   );
 }
 
 export function TrackCanvas({
+  lang,
   layout,
   check,
   numbers,
@@ -116,6 +160,7 @@ export function TrackCanvas({
   playing,
   selected,
   onSelect,
+  onToggleSwitch,
   onTogglePlay,
 }: TrackCanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -129,6 +174,8 @@ export function TrackCanvas({
     y: 0,
     angle: 0,
   });
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeTimer = useRef(0);
   const distanceRef = useRef(0);
   const switchStatesRef = useRef<Map<number, 0 | 1>>(new Map());
   const [, forceSwitchRender] = useState(0);
@@ -170,6 +217,7 @@ export function TrackCanvas({
     const t = distanceRef.current / Math.max(1, check.routeLength);
     const p = pointAlong(check.routePoints, t);
     setTrain({ x: p.p.x, y: p.p.y, angle: p.angle });
+    setNotice(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout.fingerprint]);
 
@@ -230,6 +278,17 @@ export function TrackCanvas({
       setTrain({ x: p.p.x, y: p.p.y, angle: p.angle });
     }
   }, [playing, check]);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(noticeTimer.current);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    setNotice(null);
+  }, [lang]);
 
   /* ------------------------------------------------------- жесты и масштаб */
   const viewRef = useRef(view);
@@ -356,7 +415,23 @@ export function TrackCanvas({
       gesture.current = null;
       downPiece.current = null;
       if (wasTap) {
-        onSelect(tapped !== null && tapped === selected ? null : tapped);
+        const piece =
+          tapped !== null ? layout.pieces[tapped] : undefined;
+        if (piece?.kind === 'switch') {
+          const next = piece.switchState === 0 ? 1 : 0;
+          setNotice(
+            t(lang, 'switch.notice', {
+              n: piece.id + 1,
+              branch: t(lang, next === 0 ? 'switch.left' : 'switch.right'),
+            }),
+          );
+          window.clearTimeout(noticeTimer.current);
+          noticeTimer.current = window.setTimeout(() => setNotice(null), 2400);
+          onSelect(tapped);
+          onToggleSwitch(tapped!);
+        } else {
+          onSelect(tapped !== null && tapped === selected ? null : tapped);
+        }
       }
     } else if (pointers.current.size === 1) {
       const [remaining] = [...pointers.current.values()];
@@ -417,7 +492,10 @@ export function TrackCanvas({
         ref={svgRef}
         className="track-svg"
         role="img"
-        aria-label={`Схема трека «${layout.name}», ${layout.total} деталей. Можно приближать двумя пальцами, сдвигать и нажимать на детали.`}
+        aria-label={t(lang, 'canvas.aria', {
+          name: layoutName(lang, layout.nameKey, layout.name),
+          n: countUnit(lang, layout.total, 'piece'),
+        })}
         viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
         preserveAspectRatio="xMidYMid meet"
         onPointerDown={onPointerDown}
@@ -487,13 +565,16 @@ export function TrackCanvas({
         <g filter="url(#soft-shadow)">
           {layout.pieces.map((piece) => {
             const animState = switchStatesRef.current.get(piece.id);
-            const state = animState ?? piece.switchState;
+            const state = playing
+              ? animState ?? piece.switchState
+              : piece.switchState;
             return (
               <g
                 key={piece.id}
                 transform={`translate(${piece.x} ${-piece.y}) rotate(${-piece.heading}) scale(1,-1)`}
                 className="piece-group"
                 data-piece={piece.id}
+                data-kind={piece.kind}
               >
                 <PieceShape
                   kind={piece.kind}
@@ -578,7 +659,9 @@ export function TrackCanvas({
           <g
             transform={`translate(${train.x} ${-train.y}) rotate(${trainAngle}) scale(1,-1)`}
           >
-            <TrainShape />
+            <g transform="scale(1.18)">
+              <TrainShape />
+            </g>
           </g>
         </g>
 
@@ -601,16 +684,24 @@ export function TrackCanvas({
             fontFamily="Nunito, sans-serif"
             fontWeight={700}
           >
-            {scaleBar >= 1000 ? `${scaleBar / 1000} м` : `${scaleBar} мм`}
+            {scaleBar >= 1000
+              ? `${scaleBar / 1000} ${t(lang, 'canvas.m')}`
+              : `${scaleBar} ${t(lang, 'canvas.mm')}`}
           </text>
         </g>
       </svg>
+
+      {notice && (
+        <div className="canvas-toast" role="status">
+          {notice}
+        </div>
+      )}
 
       <div className="canvas-controls">
         <button
           type="button"
           className="canvas-btn"
-          aria-label="Приблизить"
+          aria-label={t(lang, 'canvas.zoomIn')}
           onClick={() => zoomBy(1 / 1.3)}
         >
           +
@@ -618,20 +709,21 @@ export function TrackCanvas({
         <button
           type="button"
           className="canvas-btn"
-          aria-label="Отдалить"
+          aria-label={t(lang, 'canvas.zoomOut')}
           onClick={() => zoomBy(1.3)}
         >
           −
         </button>
         <button type="button" className="canvas-btn wide" onClick={fit}>
-          Весь трек
+          {t(lang, 'canvas.fit')}
         </button>
         <button
           type="button"
           className={`canvas-btn play ${playing ? 'is-on' : ''}`}
           onClick={onTogglePlay}
         >
-          {playing ? '❚❚' : '▶'} {playing ? 'Пауза' : 'Поехали'}
+          {playing ? '❚❚' : '▶'}{' '}
+          {playing ? t(lang, 'canvas.pause') : t(lang, 'canvas.go')}
         </button>
       </div>
     </div>

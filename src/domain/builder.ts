@@ -12,7 +12,7 @@ import {
 import type { Joint, PieceModel, PortRef } from './types';
 
 export interface SeqItem {
-  kind: Extract<PartKind, 'straight' | 'curve' | 'level'>;
+  kind: Extract<PartKind, 'straight' | 'curve' | 'level' | 'bridge'>;
   /** Для кривой: +1 — поворот влево, −1 — вправо. */
   turn?: 1 | -1;
 }
@@ -215,6 +215,9 @@ export class LayoutBuilder {
         cursor = this.addCurve(cursor, item.turn ?? 1);
       } else if (item.kind === 'level') {
         cursor = this.addStraight(cursor, 'level');
+      } else if (item.kind === 'bridge') {
+        const bridge = this.add('bridge', cursor, 'a');
+        cursor = this.ref(bridge, 'b');
       } else {
         cursor = this.addStraight(cursor);
       }
@@ -267,14 +270,19 @@ export function countPieces(pieces: PieceModel[]): {
   curve: number;
   switch: number;
   level: number;
+  bridge: number;
 } {
-  const counts = { straight: 0, curve: 0, switch: 0, level: 0 };
+  const counts = { straight: 0, curve: 0, switch: 0, level: 0, bridge: 0 };
   for (const p of pieces) counts[p.kind] += 1;
   return counts;
 }
 
 export function totalLengthMm(pieces: PieceModel[]): number {
   let total = 0;
-  for (const p of pieces) total += p.kind === 'curve' ? 134.04 : MM.straight;
+  for (const p of pieces) {
+    if (p.kind === 'curve') total += 134.04;
+    else if (p.kind === 'bridge') total += MM.bridgeLength;
+    else total += MM.straight;
+  }
   return total;
 }

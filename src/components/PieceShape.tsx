@@ -13,6 +13,11 @@ const COLORS = {
   leverDark: '#a9271b',
   crossing: '#e7d7b6',
   crossingEdge: '#c9b48c',
+  bridge: '#d8d0c2',
+  bridgeEdge: '#a89a86',
+  bridgeDeck: '#efe9dd',
+  bridgeBeam: '#9c8f7c',
+  bridgeRed: '#c94b3a',
 };
 
 function pt(p: Vec): string {
@@ -228,6 +233,123 @@ function CurveShape() {
   );
 }
 
+function BridgeShape() {
+  const L = MM.bridgeLength;
+  const ties = [];
+  for (let x = 20; x < L; x += 32) {
+    ties.push(
+      <line
+        key={x}
+        x1={x}
+        y1={-27}
+        x2={x}
+        y2={27}
+        stroke={COLORS.tie}
+        strokeWidth={5}
+        strokeLinecap="round"
+      />,
+    );
+  }
+  const trusses = [];
+  for (let x = 12; x < L - 12; x += 64) {
+    trusses.push(
+      <g key={x}>
+        <path
+          d={`M ${x} -34 L ${x + 32} -44 L ${x + 64} -34`}
+          fill="none"
+          stroke={COLORS.bridgeBeam}
+          strokeWidth={4}
+          opacity={0.75}
+        />
+        <path
+          d={`M ${x} 34 L ${x + 32} 44 L ${x + 64} 34`}
+          fill="none"
+          stroke={COLORS.bridgeBeam}
+          strokeWidth={4}
+          opacity={0.75}
+        />
+      </g>,
+    );
+  }
+  const sections = [320, 512, 704];
+  return (
+    <>
+      <rect
+        x={-10}
+        y={-46}
+        width={L + 20}
+        height={92}
+        rx={16}
+        fill={COLORS.bridge}
+        stroke={COLORS.bridgeEdge}
+        strokeWidth={2}
+      />
+      <rect
+        x={2}
+        y={-27}
+        width={L - 4}
+        height={54}
+        rx={9}
+        fill={COLORS.bridgeDeck}
+      />
+      <rect x={-8} y={-48} width={L + 16} height={12} rx={4} fill={COLORS.bridgeBeam} />
+      <rect x={-8} y={36} width={L + 16} height={12} rx={4} fill={COLORS.bridgeBeam} />
+      {trusses}
+      {sections.map((x) => (
+        <line
+          key={`s${x}`}
+          x1={x}
+          y1={-40}
+          x2={x}
+          y2={40}
+          stroke={COLORS.bridgeEdge}
+          strokeWidth={3}
+          opacity={0.7}
+        />
+      ))}
+      {[330, 480, 544, 694].map((x) => (
+        <g key={`r${x}`}>
+          <rect
+            x={x}
+            y={-42}
+            width={22}
+            height={12}
+            rx={4}
+            fill={COLORS.bridgeRed}
+            opacity={0.9}
+          />
+          <rect
+            x={x}
+            y={30}
+            width={22}
+            height={12}
+            rx={4}
+            fill={COLORS.bridgeRed}
+            opacity={0.9}
+          />
+        </g>
+      ))}
+      {ties}
+      {[20, -20].map((y) => (
+        <g key={y}>
+          <line
+            x1={0}
+            y1={y}
+            x2={L}
+            y2={y}
+            stroke={COLORS.rail}
+            strokeWidth={9}
+            strokeLinecap="round"
+          />
+          <line x1={2} y1={y} x2={L - 2} y2={y} stroke={COLORS.railTop} strokeWidth={2.5} />
+        </g>
+      ))}
+      <Tab x={0} y={0} h={0} />
+      <Tab x={L} y={0} h={0} />
+    </>
+  );
+}
+
 function SwitchShape({ state }: { state: 0 | 1 }) {
   const R = MM.curveRadius;
   const ties = [];
@@ -387,7 +509,7 @@ export function PieceShape({ kind, switchState = 0, selected }: PieceShapeProps)
               d={
                 kind === 'curve'
                   ? polyline(arcPoints(0, MM.curveRadius, MM.curveRadius, -90, -60))
-                  : `M 0 0 L ${MM.straight} 0`
+                  : `M 0 0 L ${kind === 'bridge' ? MM.bridgeLength : MM.straight} 0`
               }
               fill="none"
               stroke="#f2b705"
@@ -402,6 +524,7 @@ export function PieceShape({ kind, switchState = 0, selected }: PieceShapeProps)
       {kind === 'level' && <StraightShape level />}
       {kind === 'curve' && <CurveShape />}
       {kind === 'switch' && <SwitchShape state={switchState} />}
+      {kind === 'bridge' && <BridgeShape />}
     </g>
   );
 }
@@ -421,7 +544,7 @@ export function HitPath({ kind }: { kind: PartKind }) {
       d={
         kind === 'curve'
           ? polyline(arcPoints(0, MM.curveRadius, MM.curveRadius, -90, -60))
-          : `M 0 0 L ${MM.straight} 0`
+          : `M 0 0 L ${kind === 'bridge' ? MM.bridgeLength : MM.straight} 0`
       }
       fill="none"
       stroke="transparent"
@@ -436,6 +559,7 @@ export const PART_ICON_VIEWBOX: Record<PartKind, string> = {
   level: '-22 -92 172 184',
   curve: '-16 -84 160 92',
   switch: '-16 -80 160 160',
+  bridge: '-18 -56 430 112',
 };
 
 export function PartIcon({

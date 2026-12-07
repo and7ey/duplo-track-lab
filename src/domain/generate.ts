@@ -7,7 +7,7 @@ import {
 import {
   layoutBBox,
   layoutFingerprint,
-  nameForLayout,
+  nameKeyForLayout,
   checkLayout,
   hasCollisions,
   hasLevelConflict,
@@ -16,7 +16,18 @@ import {
 } from './verify';
 import { countPieces } from './builder';
 import { rotatePieces } from './transform';
-import type { Counts, Inventory, LayoutModel } from './types';
+import {
+  countUnit,
+  layoutName,
+  t,
+  type Lang,
+} from '../i18n';
+import type {
+  Counts,
+  Inventory,
+  LayoutModel,
+  LayoutNameKey,
+} from './types';
 
 export interface GenerateOptions {
   inventory: Inventory;
@@ -24,6 +35,11 @@ export interface GenerateOptions {
   fraction: number;
   /** Отпечатки недавних треков — их стараемся избегать. */
   avoid?: Set<string>;
+  /** Все отпечатки истории — чтобы понимать, что форма уже была. */
+  seen?: Set<string>;
+  /** Был ли уже простой овал 12 кривых + 2 прямые. */
+  seenSimpleOval?: boolean;
+  lang?: Lang;
   seed?: number;
   attempts?: number;
 }
@@ -35,6 +51,9 @@ export interface GenerateSuccess {
   target: number;
   tries: number;
   usedSwitches: boolean;
+  /** Форма уже была в истории или исчерпана (простой овал). */
+  repeated: boolean;
+  repeatKind?: 'history' | 'simple-oval';
   note?: string;
 }
 
@@ -158,14 +177,20 @@ interface Candidate {
   counts: Counts;
   total: number;
   fingerprint: string;
-  name: string;
+  nameKey: LayoutNameKey;
   score: number;
   lenses: number;
   startEntry: 'a' | 'stem';
 }
 
 function totalOf(counts: Counts): number {
-  return counts.straight + counts.curve + counts.switch + counts.level;
+  return (
+    counts.straight +
+    counts.curve +
+    counts.switch +
+    counts.level +
+    counts.bridge * 4
+  );
 }
 
 function exceedsInventory(counts: Counts, inv: Inventory): boolean {
@@ -173,12 +198,44 @@ function exceedsInventory(counts: Counts, inv: Inventory): boolean {
     counts.straight > inv.straight ||
     counts.curve > inv.curve ||
     counts.switch > inv.switch ||
-    counts.level > inv.level
+    counts.level > inv.level ||
+    counts.bridge > inv.bridge
   );
 }
 
 function inventoryTotal(inv: Inventory): number {
-  return inv.straight + inv.curve + inv.switch + inv.level;
+  return (
+    inv.straight + inv.curve + inv.switch + inv.level + inv.bridge * 4
+  );
+}
+
+/** Заменяет 8 подряд идущих прямых на один комплект моста. */
+function insertBridges(
+  items: SeqItem[],
+  maxBridges: number,
+  rng: () => number,
+): { items: SeqItem[]; used: number } {
+  if (maxBridges <= 0) return { items, used: 0 };
+  const runs = straightRuns(items).filter((r) => r.length >= 8);
+  if (!runs.length) return { items, used: 0 };
+  const shuffled = [...runs].sort(() => rng() - 0.5);
+  const ranges: { start: number; end: number }[] = [];
+  for (const run of shuffled) {
+    if (ranges.length >= maxBridges) break;
+    const offset = randInt(rng, 0, run.length - 8);
+    ranges.push({ start: run.start + offset, end: run.start + offset + 8 });
+  }
+  if (!ranges.length) return { items, used: 0 };
+  ranges.sort((a, b) => a.start - b.start);
+  const out: SeqItem[] = [];
+  let cursor = 0;
+  for (const range of ranges) {
+    out.push(...items.slice(cursor, range.start));
+    out.push({ kind: 'bridge' });
+    cursor = range.end;
+  }
+  out.push(...items.slice(cursor));
+  return { items: out, used: ranges.length };
 }
 
 /**
@@ -187,6 +244,7 @@ function inventoryTotal(inv: Inventory): number {
  */
 export function generateLayout(options: GenerateOptions): GenerateResult {
   const inv = options.inventory;
+  const lang = options.lang ?? 'ru';
   const target = Math.max(
     0,
     Math.round(
@@ -195,16 +253,12 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   );
 
   if (inv.curve < 12) {
+    const missing = 12 - inv.curve;
     return {
       ok: false,
-      reason:
-        inv.curve < 10
-          ? 'Для замкнутого круга не хватает кривых.'
-          : 'Для замкнутого круга нужно минимум 12 кривых.',
-      advice:
-        `Добавь ещё ${12 - inv.curve} ${pluralCurves(12 - inv.curve)} — ` +
-        'например, из набора с поездом. Из одних стрелок и прямых замкнуть круг не получится.',
-      missingCurves: 12 - inv.curve,
+      reason: t(lang, 'gen.error.curves.title'),
+      advice: t(lang, 'gen.error.curves.advice', { n: missing }),
+      missingCurves: missing,
     };
   }
 
@@ -236,8 +290,13 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     }
     const baseCurves = 12 + 4 * pairs;
 
+    // Мост занимает 8 прямых, но сам состоит из 4 деталей: чтобы попасть
+    // в цель по количеству, планируем на 4 прямых больше.
+    const bridgeGuess =
+      inv.bridge > 0 && inv.straight + inv.level >= 8 && rng() < 0.7 ? 1 : 0;
     const switchGuess = maxLenses > 0 && rng() < 0.65 ? 2 : 0;
-    const wantedHalf = (target - baseCurves - switchGuess) / 2;
+    const wantedHalf =
+      (target - baseCurves - switchGuess) / 2 + bridgeGuess * 2;
     let halfStraights = clamp(
       Math.round(wantedHalf) + randInt(rng, -2, 2),
       0,
@@ -251,7 +310,17 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       halfStraights,
       randInt(rng, 1, 4),
     );
-    const items = [...half, ...half];
+    let items = [...half, ...half];
+
+    if (inv.bridge > 0 && rng() < 0.8) {
+      const wantedBridges =
+        inv.bridge > 1 && rng() < 0.2 ? 2 : 1;
+      items = insertBridges(
+        items,
+        Math.min(wantedBridges, inv.bridge),
+        rng,
+      ).items;
+    }
 
     // Разъезды на длинных прямых участках.
     const lenses: LensSpec[] = [];
@@ -327,12 +396,14 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     if (total < target) score += (target - total) * 1.5;
     if (counts.switch === 0 && inv.switch >= 2) score += 3;
     if (counts.switch > 0) score -= 1.5;
+    if (counts.bridge > 0) score -= 3;
+    else if (inv.bridge > 0) score += 1;
     score += Math.max(0, aspect - 2.6) * 6;
     if (Math.min(w, h) < 480) score += (480 - Math.min(w, h)) * 0.02;
     // Немного поощряем использование переездов, если они есть.
     if (counts.level > 0 && inv.level > 0) score -= 0.2;
-    // Свежесть: не повторяем недавние треки.
-    if (avoid.has(fp)) score += 400;
+    // Свежесть: мягко предпочитаем новую форму, но не в ущерб количеству.
+    if (avoid.has(fp)) score += 12;
     score += rng() * 0.9;
 
     consider({
@@ -340,7 +411,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       counts,
       total,
       fingerprint: fp,
-      name: nameForLayout(built.pieces, bbox, 1),
+      nameKey: nameKeyForLayout(built.pieces, bbox, 1),
       score,
       lenses: lenses.length,
       startEntry: 'a',
@@ -365,14 +436,14 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
         ) {
           const fp = layoutFingerprint(built.pieces);
           let score = Math.abs(total - target) * 6;
-          if (avoid.has(fp)) score += 400;
+          if (avoid.has(fp)) score += 12;
           score += 2.5;
           consider({
             build: built,
             counts,
             total,
             fingerprint: fp,
-            name: 'Двойная петля',
+            nameKey: 'doubleLoop',
             score,
             lenses: 0,
             startEntry: 'stem',
@@ -387,9 +458,8 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   if (!candidates.length) {
     return {
       ok: false,
-      reason: 'Не удалось собрать замкнутый трек из этих деталей.',
-      advice:
-        'Попробуй добавить несколько прямых или кривых. Для разъезда со стрелками нужно минимум четыре прямых подряд.',
+      reason: t(lang, 'gen.error.loop.title'),
+      advice: t(lang, 'gen.error.loop.advice'),
       missingCurves: 0,
     };
   }
@@ -415,9 +485,8 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   if (!chosen || !chosenCheck) {
     return {
       ok: false,
-      reason: 'Не удалось собрать замкнутый трек из этих деталей.',
-      advice:
-        'Попробуй добавить несколько прямых или кривых: иногда для замыкания не хватает пары деталей.',
+      reason: t(lang, 'gen.error.loop.title'),
+      advice: t(lang, 'gen.error.loop.advice'),
       missingCurves: 0,
     };
   }
@@ -430,7 +499,8 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     total: chosen.total,
     bbox,
     fingerprint: chosen.fingerprint,
-    name: nameForLayout(chosen.build.pieces, bbox, chosenCheck.lapsToCover),
+    name: layoutName(lang, chosen.nameKey, ''),
+    nameKey: chosen.nameKey,
     lapsToCover: chosenCheck.lapsToCover,
     startEntry: chosen.startEntry,
   };
@@ -440,24 +510,42 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     inv.straight + inv.level - chosen.counts.straight - chosen.counts.level;
   const unusedCurves = inv.curve - chosen.counts.curve;
   const unusedSwitches = inv.switch - chosen.counts.switch;
+  const unusedBridges = inv.bridge - chosen.counts.bridge;
   if (chosen.total > target) {
-    note = `Замкнутый трек начинается с 12 деталей — используем ${chosen.total}.`;
+    note = t(lang, 'gen.note.min', { n: chosen.total });
   } else if (chosen.total < target) {
-    note = `Получилось ${chosen.total} из ${target} деталей — ближайший замкнутый трек из этого набора.`;
+    note = t(lang, 'gen.note.closest', {
+      n: chosen.total,
+      target,
+    });
   } else if (
-    unusedStraights + unusedCurves + unusedSwitches > 0 &&
+    unusedStraights + unusedCurves + unusedSwitches + unusedBridges > 0 &&
     options.fraction >= 1
   ) {
     const bits: string[] = [];
-    if (unusedCurves > 0) bits.push(`${unusedCurves} крив.`);
-    if (unusedStraights > 0) bits.push(`${unusedStraights} прям.`);
-    if (unusedSwitches > 0) bits.push(`${unusedSwitches} стрелк.`);
-    note = `Останется в коробке: ${bits.join(', ')} — трек замкнут, лишние детали не нужны.`;
+    if (unusedCurves > 0) bits.push(countUnit(lang, unusedCurves, 'curve'));
+    if (unusedStraights > 0) bits.push(countUnit(lang, unusedStraights, 'straight'));
+    if (unusedSwitches > 0) bits.push(countUnit(lang, unusedSwitches, 'switch'));
+    if (unusedBridges > 0) bits.push(countUnit(lang, unusedBridges, 'bridge'));
+    note = t(lang, 'gen.note.left', { items: bits.join(', ') });
   }
 
   const clearance = minimumClearance(chosen.build.pieces, chosen.build.joints);
   if (clearance < 65 && clearance > 0) {
-    note = (note ? note + ' ' : '') + 'Ветки проходят близко — проверь зазор на полу.';
+    note = (note ? note + ' ' : '') + t(lang, 'gen.note.gap');
+  }
+
+  const simpleOval =
+    chosen.counts.switch === 0 &&
+    chosen.counts.bridge === 0 &&
+    chosen.counts.curve === 12 &&
+    chosen.counts.straight + chosen.counts.level === 2;
+  const seen = options.seen ?? avoid;
+  let repeatKind: 'history' | 'simple-oval' | undefined;
+  if (simpleOval && options.seenSimpleOval) {
+    repeatKind = 'simple-oval';
+  } else if (seen.has(layout.fingerprint)) {
+    repeatKind = 'history';
   }
 
   return {
@@ -467,28 +555,30 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     target,
     tries,
     usedSwitches: chosen.counts.switch > 0,
+    repeated: !!repeatKind,
+    repeatKind,
     note,
   };
-}
-
-function pluralCurves(n: number): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return 'кривую';
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return 'кривые';
-  return 'кривых';
 }
 
 export function expectedTarget(inv: Inventory, fraction: number): number {
   return Math.round(inventoryTotal(inv) * fraction);
 }
 
-export function recommendation(inv: Inventory): string | null {
+export function recommendation(
+  inv: Inventory,
+  lang: Lang = 'ru',
+): string | null {
   if (inv.curve < 12) {
-    return `Не хватает ${12 - inv.curve} кривых для замкнутого круга.`;
+    return t(lang, 'gen.rec.curves', {
+      n: countUnit(lang, 12 - inv.curve, 'curve'),
+    });
+  }
+  if (inv.bridge > 0 && inv.straight + inv.level < 8) {
+    return t(lang, 'gen.rec.bridge');
   }
   if (inv.switch >= 2 && inv.straight + inv.level < 4 && inv.curve < 20) {
-    return 'Стрелки пока некуда поставить: для разъезда нужно 4 прямые подряд.';
+    return t(lang, 'gen.rec.switches');
   }
   return null;
 }

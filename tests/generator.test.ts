@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { generateLayout } from '../src/domain/generate';
 import { LayoutBuilder } from '../src/domain/builder';
-import { checkLayout } from '../src/domain/verify';
+import { checkLayout, layoutFingerprint } from '../src/domain/verify';
+import { rotatePieces } from '../src/domain/transform';
 import type { Inventory } from '../src/domain/types';
 
 const inv = (partial: Partial<Inventory>): Inventory => ({
@@ -9,6 +10,7 @@ const inv = (partial: Partial<Inventory>): Inventory => ({
   curve: 0,
   switch: 0,
   level: 0,
+  bridge: 0,
   ...partial,
 });
 
@@ -102,6 +104,94 @@ describe('generator', () => {
     expect(result.layout.counts.switch).toBe(2);
     expect(result.layout.counts.curve).toBe(20);
     expect(result.check.ok).toBe(true);
+  });
+
+  it('uses a bridge when there is an 8-straight run', () => {
+    const result = generateLayout({
+      inventory: inv({ curve: 12, straight: 10, bridge: 1 }),
+      fraction: 1,
+      seed: 11,
+      attempts: 700,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.counts.bridge).toBe(1);
+    expect(result.layout.total).toBe(26);
+    expect(result.layout.pieces.some((p) => p.kind === 'bridge')).toBe(true);
+    expect(result.check.ok).toBe(true);
+  });
+
+  it('does not lose the loop when a bridge is used', () => {
+    const result = generateLayout({
+      inventory: inv({ curve: 14, straight: 8, bridge: 1, switch: 2 }),
+      fraction: 1,
+      seed: 5,
+      attempts: 700,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.counts.bridge).toBeLessThanOrEqual(1);
+    expect(result.check.ok).toBe(true);
+  });
+
+  it('gives the same fingerprint to a rotated copy', () => {
+    const b = new LayoutBuilder();
+    const half = Array.from({ length: 6 }, () => ({
+      kind: 'curve' as const,
+      turn: 1 as const,
+    }));
+    const built = b.buildLoop([...half, ...half], []);
+    const before = layoutFingerprint(built.pieces);
+    rotatePieces(built.pieces, built.joints, 90);
+    expect(layoutFingerprint(built.pieces)).toBe(before);
+  });
+
+  it('marks a repeated simple oval', () => {
+    const first = generateLayout({
+      inventory: inv({ curve: 12, straight: 2 }),
+      fraction: 1,
+      seed: 123,
+      attempts: 200,
+    });
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(first.repeated).toBe(false);
+    const second = generateLayout({
+      inventory: inv({ curve: 12, straight: 2 }),
+      fraction: 1,
+      seen: new Set([first.layout.fingerprint]),
+      seenSimpleOval: true,
+      seed: 456,
+      attempts: 200,
+    });
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    expect(second.repeated).toBe(true);
+    expect(second.repeatKind).toBe('simple-oval');
+  });
+
+  it('combines a bridge and a passing loop', () => {
+    const inventory = inv({
+      curve: 22,
+      straight: 11,
+      switch: 2,
+      level: 1,
+      bridge: 1,
+    });
+    for (let seed = 1; seed <= 5; seed++) {
+      const result = generateLayout({
+        inventory,
+        fraction: 1,
+        seed,
+        attempts: 700,
+      });
+      expect(result.ok, `seed ${seed}`).toBe(true);
+      if (!result.ok) continue;
+      expect(result.layout.counts.bridge).toBeLessThanOrEqual(1);
+      expect(result.layout.counts.curve).toBeLessThanOrEqual(22);
+      expect(result.check.ok, `seed ${seed} check`).toBe(true);
+      expect(result.layout.bbox.maxX - result.layout.bbox.minX).toBeGreaterThan(0);
+    }
   });
 
   it('reports missing curves for a 10882-only box', () => {

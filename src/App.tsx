@@ -8,14 +8,23 @@ import {
 } from './domain/generate';
 import {
   formatDate,
+  hasSimpleOval,
+  historyFingerprints,
   loadState,
   newRecord,
-  plural,
   recentFingerprints,
   saveState,
   type AppState,
 } from './domain/storage';
 import { DEFAULT_INVENTORY, type Inventory, type LayoutRecord } from './domain/types';
+import {
+  countUnit,
+  describeCounts,
+  layoutName,
+  setDocumentLanguage,
+  t,
+  unitWord,
+} from './i18n';
 import { totalLengthMm } from './domain/builder';
 import { InventoryPanel } from './components/InventoryPanel';
 import { TrackCanvas } from './components/TrackCanvas';
@@ -28,18 +37,13 @@ function inventoryEquals(a: Inventory, b: Inventory): boolean {
     a.curve === b.curve &&
     a.straight === b.straight &&
     a.switch === b.switch &&
-    a.level === b.level
+    a.level === b.level &&
+    a.bridge === b.bridge
   );
 }
 
-function countsLine(record: LayoutRecord): string {
-  const c = record.layout.counts;
-  const bits: string[] = [];
-  bits.push(`${c.curve} ${plural(c.curve, 'кривая', 'кривые', 'кривых')}`);
-  if (c.straight) bits.push(`${c.straight} ${plural(c.straight, 'прямая', 'прямые', 'прямых')}`);
-  if (c.switch) bits.push(`${c.switch} ${plural(c.switch, 'стрелка', 'стрелки', 'стрелок')}`);
-  if (c.level) bits.push(`${c.level} ${plural(c.level, 'переезд', 'переезда', 'переездов')}`);
-  return bits.join(' · ');
+function countsLine(record: LayoutRecord, lang: AppState['lang']): string {
+  return describeCounts(lang, record.layout.counts);
 }
 
 export default function App() {
@@ -47,11 +51,13 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<GenerateFailure | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [repeat, setRepeat] = useState<'history' | 'simple-oval' | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const initialised = useRef(false);
   const busyRef = useRef(false);
+  const lang = state.lang;
 
   const current = useMemo(
     () => state.history.find((r) => r.id === state.currentId) ?? null,
@@ -70,8 +76,12 @@ export default function App() {
     saveState(state);
   }, [state]);
 
+  useEffect(() => {
+    setDocumentLanguage(lang);
+  }, [lang]);
+
   const target = expectedTarget(state.inventory, state.fraction);
-  const advice = recommendation(state.inventory);
+  const advice = recommendation(state.inventory, lang);
   const dirty =
     !!current &&
     (!inventoryEquals(current.inventory, state.inventory) ||
@@ -86,6 +96,7 @@ export default function App() {
     setBusy(true);
     setError(null);
     setNote(null);
+    setRepeat(null);
     setPlaying(false);
     setSelected(null);
 
@@ -95,6 +106,9 @@ export default function App() {
           inventory,
           fraction,
           avoid: recentFingerprints(state.history),
+          seen: historyFingerprints(state.history),
+          seenSimpleOval: hasSimpleOval(state.history),
+          lang,
         });
         if (result.ok) {
           const record = newRecord(inventory, fraction, result.layout);
@@ -106,15 +120,16 @@ export default function App() {
             currentId: record.id,
           }));
           setNote(result.note ?? null);
+          setRepeat(result.repeatKind ?? null);
         } else {
+          setRepeat(null);
           setError(result);
         }
       } catch (err) {
         setError({
           ok: false,
-          reason: 'Не получилось собрать трек.',
-          advice:
-            'Попробуй изменить количество деталей или нажать «Собрать другой трек».',
+          reason: t(lang, 'gen.error.generic.title'),
+          advice: t(lang, 'gen.error.generic.advice'),
           missingCurves: 0,
         });
         console.error(err);
@@ -136,12 +151,14 @@ export default function App() {
     setState((s) => ({ ...s, inventory: next }));
     setNote(null);
     setError(null);
+    setRepeat(null);
   };
 
   const updateFraction = (fraction: number) => {
     setState((s) => ({ ...s, fraction }));
     setNote(null);
     setError(null);
+    setRepeat(null);
   };
 
   const openRecord = (record: LayoutRecord) => {
@@ -154,8 +171,34 @@ export default function App() {
     setPlaying(false);
     setSelected(null);
     setError(null);
+    setNote(null);
+    setRepeat(null);
     setHistoryOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const toggleSwitch = (pieceId: number) => {
+    setPlaying(false);
+    setState((s) => {
+      const history = s.history.map((record) => {
+        if (record.id !== s.currentId) return record;
+        return {
+          ...record,
+          layout: {
+            ...record.layout,
+            pieces: record.layout.pieces.map((piece) =>
+              piece.id === pieceId && piece.kind === 'switch'
+                ? {
+                    ...piece,
+                    switchState: (piece.switchState === 0 ? 1 : 0) as 0 | 1,
+                  }
+                : piece,
+            ),
+          },
+        };
+      });
+      return { ...s, history };
+    });
   };
 
   const deleteRecord = (id: string) => {
@@ -170,15 +213,19 @@ export default function App() {
     });
     setPlaying(false);
     setSelected(null);
+    setNote(null);
+    setRepeat(null);
   };
 
   const clearHistory = () => {
-    if (!window.confirm('Удалить все сохранённые треки? Детали останутся в наборе.')) {
+    if (!window.confirm(t(lang, 'history.confirm'))) {
       return;
     }
     setState((s) => ({ ...s, history: [], currentId: null }));
     setPlaying(false);
     setSelected(null);
+    setNote(null);
+    setRepeat(null);
     setHistoryOpen(false);
   };
 
@@ -203,7 +250,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <a className="brand" href="./" aria-label="Дупло-Путь — на главную">
+        <a className="brand" href="./" aria-label={t(lang, 'brand.title')}>
           <svg className="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
             <circle cx="32" cy="32" r="23" fill="none" stroke="#2a9d8f" strokeWidth="9" />
             <circle cx="32" cy="12" r="7" fill="#e14b3b" />
@@ -211,43 +258,78 @@ export default function App() {
             <circle cx="32" cy="32" r="5" fill="#24324d" />
           </svg>
           <span className="brand-text">
-            <span className="brand-title">Дупло-Путь</span>
-            <span className="brand-sub">конструктор железных дорог</span>
+            <span className="brand-title">{t(lang, 'brand.title')}</span>
+            <span className="brand-sub">{t(lang, 'brand.sub')}</span>
           </span>
         </a>
         <div className="header-actions">
           <button
             type="button"
+            className="header-btn lang-btn"
+            aria-label={t(lang, 'header.lang')}
+            onClick={() => {
+              setNote(null);
+              setError(null);
+              setState((s) => ({
+                ...s,
+                lang: s.lang === 'ru' ? 'en' : 'ru',
+              }));
+            }}
+          >
+            {lang === 'ru' ? 'EN' : 'RU'}
+          </button>
+          <button
+            type="button"
             className="header-btn"
             onClick={() => setHistoryOpen(true)}
           >
-            <span aria-hidden="true">◷</span> История
+            <span aria-hidden="true">◷</span>
+            <span className="history-label">
+              {' '}
+              {t(lang, 'header.history')}
+            </span>
             {state.history.length > 0 && (
               <span className="count-pill">{state.history.length}</span>
             )}
           </button>
           <a className="header-btn ghost" href="#inventory">
-            <span className="label-long">Мои детали</span>
-            <span className="label-short">Детали</span>
+            <span className="label-long">{t(lang, 'header.parts')}</span>
+            <span className="label-short">{t(lang, 'header.partsShort')}</span>
           </a>
         </div>
       </header>
 
       <main className="shell">
-        <section className="stage" id="stage" aria-label="Сгенерированный трек">
+        <section
+          className="stage"
+          id="stage"
+          aria-label={layout ? layoutName(lang, layout.nameKey, layout.name) : t(lang, 'stage.empty')}
+        >
           <div className="stage-card">
             <div className="stage-top">
               <div className="stage-title">
-                <p className="eyebrow">Твой трек</p>
-                <h2>{layout ? layout.name : 'Пока пусто'}</h2>
+                <p className="eyebrow">{t(lang, 'stage.eyebrow')}</p>
+                <h2>
+                  {layout
+                    ? layoutName(lang, layout.nameKey, layout.name)
+                    : t(lang, 'stage.empty')}
+                </h2>
                 {layout && (
                   <p className="stage-meta">
-                    {countsLine(current!)} · всего {layout.total}{' '}
-                    {plural(layout.total, 'деталь', 'детали', 'деталей')}
+                    {countsLine(current!, lang)} ·{' '}
+                    {t(lang, 'stage.total', {
+                      n: countUnit(lang, layout.total, 'piece'),
+                    })}
                     {switchCount > 0 ? (
-                      <> · поезд проедет обе ветки</>
+                      <> · {t(lang, 'stage.bothBranches')}</>
                     ) : (
-                      <> · {layout.lapsToCover} {plural(layout.lapsToCover, 'круг', 'круга', 'кругов')} до полного проезда</>
+                      <>
+                        {' '}
+                        ·{' '}
+                        {t(lang, 'stage.laps', {
+                          n: countUnit(lang, layout.lapsToCover, 'lap'),
+                        })}
+                      </>
                     )}
                   </p>
                 )}
@@ -261,7 +343,7 @@ export default function App() {
                       setState((s) => ({ ...s, numbers: e.target.checked }))
                     }
                   />
-                  <span>Номера</span>
+                  <span>{t(lang, 'stage.numbers')}</span>
                 </label>
                 <label className="switch-toggle">
                   <input
@@ -271,7 +353,7 @@ export default function App() {
                       setState((s) => ({ ...s, route: e.target.checked }))
                     }
                   />
-                  <span>Маршрут</span>
+                  <span>{t(lang, 'stage.route')}</span>
                 </label>
                 {layout && (
                   <button
@@ -280,7 +362,7 @@ export default function App() {
                     onClick={() => runGenerate()}
                     disabled={busy}
                   >
-                    ↻ Другой трек
+                    ↻ {t(lang, 'stage.another')}
                   </button>
                 )}
               </div>
@@ -289,6 +371,7 @@ export default function App() {
             {layout && check ? (
               <>
                 <TrackCanvas
+                  lang={lang}
                   layout={layout}
                   check={check}
                   numbers={state.numbers}
@@ -296,18 +379,24 @@ export default function App() {
                   playing={playing}
                   selected={selected}
                   onSelect={setSelected}
+                  onToggleSwitch={toggleSwitch}
                   onTogglePlay={() => setPlaying((v) => !v)}
                 />
                 <div className="stage-bottom">
                   <div className="legend">
-                    <span><i className="dot curve" /> кривая</span>
-                    <span><i className="dot straight" /> прямая</span>
-                    <span><i className="dot switch" /> стрелка</span>
-                    <span><i className="dot level" /> переезд</span>
+                    <span><i className="dot curve" /> {t(lang, 'stage.legend.curve')}</span>
+                    <span><i className="dot straight" /> {t(lang, 'stage.legend.straight')}</span>
+                    <span><i className="dot switch" /> {t(lang, 'stage.legend.switch')}</span>
+                    <span><i className="dot level" /> {t(lang, 'stage.legend.level')}</span>
+                    <span><i className="dot bridge" /> {t(lang, 'stage.legend.bridge')}</span>
                   </div>
                   <div className="stage-stats">
-                    <span>≈ {(totalLength / 1000).toFixed(1)} м пути</span>
-                    <span>крупные детали: {layout.total}</span>
+                    <span>
+                      {t(lang, 'stage.length', {
+                        n: (totalLength / 1000).toFixed(1),
+                      })}
+                    </span>
+                    <span>{t(lang, 'stage.pieces', { n: layout.total })}</span>
                   </div>
                 </div>
               </>
@@ -323,20 +412,17 @@ export default function App() {
                     <circle cx="134" cy="80" r="6" fill="#24324d" />
                   </svg>
                 </div>
-                <h3>Соберём первый трек?</h3>
-                <p>
-                  Отметь, какие рельсы у тебя есть, и нажми «Собрать трек». Мы
-                  предложим замкнутую дорогу, по которой поезд проедет целиком.
-                </p>
+                <h3>{t(lang, 'stage.emptyTitle')}</h3>
+                <p>{t(lang, 'stage.emptyText')}</p>
                 <button type="button" className="generate-btn compact" onClick={() => runGenerate()}>
-                  Собрать трек
+                  {t(lang, 'stage.emptyButton')}
                 </button>
               </div>
             )}
             {busy && (
               <div className="busy-veil" aria-live="polite">
                 <span className="spinner" />
-                <span>Подбираю форму трека…</span>
+                <span>{t(lang, 'stage.busy')}</span>
               </div>
             )}
           </div>
@@ -361,14 +447,37 @@ export default function App() {
                     runGenerate(next, state.fraction);
                   }}
                 >
-                  Добавить {error.missingCurves}{' '}
-                  {plural(error.missingCurves, 'кривую', 'кривые', 'кривых')}
+                  {t(lang, 'inv.add')}{' '}
+                  {countUnit(lang, error.missingCurves, 'curve')}
                 </button>
               )}
             </div>
           )}
 
           {note && <div className="callout soft-callout">{note}</div>}
+
+          {repeat && (
+            <div className="callout repeat-callout">
+              <div>
+                <strong>
+                  {t(
+                    lang,
+                    repeat === 'simple-oval'
+                      ? 'repeat.simple.title'
+                      : 'repeat.history.title',
+                  )}
+                </strong>
+                <p>
+                  {t(
+                    lang,
+                    repeat === 'simple-oval'
+                      ? 'repeat.simple.text'
+                      : 'repeat.history.text',
+                  )}
+                </p>
+              </div>
+            </div>
+          )}
 
           {selectedPiece && (
             <div className="selection-card">
@@ -377,28 +486,35 @@ export default function App() {
               </div>
               <div>
                 <strong>
-                  Деталь {selectedPiece.id + 1} ·{' '}
-                  {selectedPiece.kind === 'switch'
-                    ? 'стрелка'
-                    : selectedPiece.kind === 'curve'
-                      ? 'кривая'
-                      : selectedPiece.kind === 'level'
-                        ? 'переезд'
-                        : 'прямая'}
+                  {t(lang, 'sel.piece', {
+                    n: selectedPiece.id + 1,
+                    type: unitWord(lang, 1, selectedPiece.kind),
+                  })}
                 </strong>
                 <p>
                   {selectedNeighbours.length > 0
-                    ? `Соединяется с деталями ${selectedNeighbours.join(' и ')}.`
-                    : 'Соединения не найдены.'}
-                  {selectedPiece.kind === 'switch' &&
-                    ' Рычаг переключает левую и правую ветки.'}
+                    ? t(lang, 'sel.connects', {
+                        list: selectedNeighbours.join(', '),
+                      })
+                    : t(lang, 'sel.none')}
+                  {selectedPiece.kind === 'switch' && (
+                    <>
+                      {' '}
+                      {t(
+                        lang,
+                        selectedPiece.switchState === 0
+                          ? 'sel.switch.left'
+                          : 'sel.switch.right',
+                      )}
+                    </>
+                  )}
                 </p>
               </div>
               <button
                 type="button"
                 className="icon-btn"
                 onClick={() => setSelected(null)}
-                aria-label="Снять выделение"
+                aria-label={t(lang, 'sel.clear')}
               >
                 ✕
               </button>
@@ -407,26 +523,22 @@ export default function App() {
 
           {layout && switchCount > 0 && (
             <div className="switch-tip">
-              <span className="tip-badge">Стрелки</span>
-              <p>
-                У стрелки нет прямого проезда: поезд всегда уходит в левую или
-                правую ветку. Переключи рычаг после круга — и он проедет вторую
-                ветку. Кнопка «Поехали» показывает, как это происходит.
-              </p>
+              <span className="tip-badge">{t(lang, 'tip.switches')}</span>
+              <p>{t(lang, 'tip.text')}</p>
             </div>
           )}
 
           <section className="mini-history">
             <div className="mini-history-head">
-              <h3>Недавние треки</h3>
+              <h3>{t(lang, 'mini.recent')}</h3>
               {state.history.length > 0 && (
                 <button type="button" className="text-btn" onClick={() => setHistoryOpen(true)}>
-                  Все {state.history.length}
+                  {t(lang, 'mini.all', { n: state.history.length })}
                 </button>
               )}
             </div>
             {state.history.length === 0 ? (
-              <p className="muted">Сгенерируй первый трек — он появится здесь.</p>
+              <p className="muted">{t(lang, 'mini.empty')}</p>
             ) : (
               <div className="mini-history-row">
                 {state.history.slice(0, 4).map((record) => (
@@ -437,8 +549,10 @@ export default function App() {
                     onClick={() => openRecord(record)}
                   >
                     <TrackThumb layout={record.layout} />
-                    <span>{record.layout.name}</span>
-                    <small>{formatDate(record.createdAt)}</small>
+                    <span>
+                      {layoutName(lang, record.layout.nameKey, record.layout.name)}
+                    </span>
+                    <small>{formatDate(record.createdAt, lang)}</small>
                   </button>
                 ))}
               </div>
@@ -448,6 +562,7 @@ export default function App() {
 
         <aside className="sidebar">
           <InventoryPanel
+            lang={lang}
             inventory={state.inventory}
             fraction={state.fraction}
             busy={busy}
@@ -468,58 +583,52 @@ export default function App() {
           />
 
           <section className="panel howto">
-            <h3>Как это работает</h3>
+            <h3>{t(lang, 'how.title')}</h3>
             <ol>
               <li>
                 <span>1</span>
-                Отметь детали, которые лежат в коробке.
+                {t(lang, 'how.step1')}
               </li>
               <li>
                 <span>2</span>
-                Выбери, какую долю путей хочется задействовать.
+                {t(lang, 'how.step2')}
               </li>
               <li>
                 <span>3</span>
-                Получи замкнутый трек: поезд сможет проехать все ветки, если
-                переключать стрелки.
+                {t(lang, 'how.step3')}
               </li>
             </ol>
-            <p className="howto-note">
-              Трек можно приблизить двумя пальцами, сдвинуть и вернуть целиком
-              кнопкой «Весь трек».
-            </p>
+            <p className="howto-note">{t(lang, 'how.note')}</p>
           </section>
 
           <section className="panel facts">
-            <h3>Размеры DUPLO</h3>
+            <h3>{t(lang, 'facts.title')}</h3>
             <ul>
-              <li><span>Прямая</span><strong>128 мм</strong></li>
-              <li><span>Кривая</span><strong>30° · R 256 мм</strong></li>
-              <li><span>Круг</span><strong>12 кривых</strong></li>
-              <li><span>Стрелка</span><strong>2 дуги по 30°</strong></li>
+              <li><span>{t(lang, 'facts.straight')}</span><strong>{t(lang, 'facts.straightValue')}</strong></li>
+              <li><span>{t(lang, 'facts.curve')}</span><strong>{t(lang, 'facts.curveValue')}</strong></li>
+              <li><span>{t(lang, 'facts.circle')}</span><strong>{t(lang, 'facts.circleValue')}</strong></li>
+              <li><span>{t(lang, 'facts.switch')}</span><strong>{t(lang, 'facts.switchValue')}</strong></li>
+              <li><span>{t(lang, 'facts.bridge')}</span><strong>{t(lang, 'facts.bridgeValue')}</strong></li>
             </ul>
-            <p>
-              Геометрия сверена с обмерами duplo-schienen.de, onemetre.net и
-              каталогом Trackplanner. Мосты и крестовые пересечения в этой
-              версии не используются — для них нужна отдельная модель высоты.
-            </p>
+            <p>{t(lang, 'facts.source')}</p>
           </section>
         </aside>
       </main>
 
       <footer className="app-footer">
-        <p>
-          LEGO® и DUPLO® — товарные знаки LEGO Group. Этот сайт — неофициальный
-          проект для маленьких машинистов и не связан с LEGO Group.
-        </p>
+        <p>{t(lang, 'footer.tm')}</p>
         <p>
           {layout
-            ? `Сейчас открыт трек «${layout.name}», ${layout.total} ${plural(layout.total, 'деталь', 'детали', 'деталей')}.`
-            : 'Выбери детали и собери первый трек.'}
+            ? t(lang, 'footer.current', {
+                name: layoutName(lang, layout.nameKey, layout.name),
+                n: countUnit(lang, layout.total, 'piece'),
+              })
+            : t(lang, 'footer.empty')}
         </p>
       </footer>
 
       <HistoryModal
+        lang={lang}
         open={historyOpen}
         records={state.history}
         currentId={state.currentId}

@@ -1,9 +1,17 @@
 import { useEffect } from 'react';
 import type { LayoutRecord } from '../domain/types';
-import { formatDate, plural } from '../domain/storage';
+import { formatDate } from '../domain/storage';
+import {
+  countUnit,
+  describeCounts,
+  layoutName,
+  t,
+  type Lang,
+} from '../i18n';
 import { TrackThumb } from './TrackThumb';
 
 interface HistoryModalProps {
+  lang: Lang;
   open: boolean;
   records: LayoutRecord[];
   currentId: string | null;
@@ -14,6 +22,7 @@ interface HistoryModalProps {
 }
 
 export function HistoryModal({
+  lang,
   open,
   records,
   currentId,
@@ -48,10 +57,15 @@ export function HistoryModal({
       >
         <div className="modal-head">
           <div>
-            <p className="eyebrow">Твоя коллекция</p>
-            <h2 id="history-title">Собранные треки</h2>
+            <p className="eyebrow">{t(lang, 'history.eyebrow')}</p>
+            <h2 id="history-title">{t(lang, 'history.title')}</h2>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Закрыть">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            aria-label={t(lang, 'history.close')}
+          >
             ✕
           </button>
         </div>
@@ -59,14 +73,11 @@ export function HistoryModal({
         {records.length === 0 ? (
           <div className="empty-history">
             <span aria-hidden="true">◯</span>
-            <p>Здесь появятся треки, которые ты соберёшь.</p>
+            <p>{t(lang, 'history.empty')}</p>
           </div>
         ) : (
           <>
-            <p className="history-note">
-              Храним последние {48} треков. Свежие генерации не повторяют то, что уже
-              было за последние дни.
-            </p>
+            <p className="history-note">{t(lang, 'history.note')}</p>
             <ul className="history-list">
               {records.map((record) => (
                 <li
@@ -78,22 +89,15 @@ export function HistoryModal({
                   </div>
                   <div className="history-body">
                     <div className="history-title-row">
-                      <strong>{record.layout.name}</strong>
-                      <span>{formatDate(record.createdAt)}</span>
+                      <strong>
+                        {layoutName(lang, record.layout.nameKey, record.layout.name)}
+                      </strong>
+                      <span>{formatDate(record.createdAt, lang)}</span>
                     </div>
                     <p>
-                      {record.layout.total}{' '}
-                      {plural(record.layout.total, 'деталь', 'детали', 'деталей')}
+                      {countUnit(lang, record.layout.total, 'piece')}
                       {' · '}
-                      {record.layout.counts.curve}{' '}
-                      {plural(record.layout.counts.curve, 'кривая', 'кривые', 'кривых')}
-                      {record.layout.counts.switch > 0 &&
-                        ` · ${record.layout.counts.switch} ${plural(
-                          record.layout.counts.switch,
-                          'стрелка',
-                          'стрелки',
-                          'стрелок',
-                        )}`}
+                      {describeCounts(lang, record.layout.counts)}
                     </p>
                     <div className="history-actions">
                       <button
@@ -101,23 +105,25 @@ export function HistoryModal({
                         className="mini-btn primary"
                         onClick={() => onOpen(record)}
                       >
-                        Открыть
+                        {t(lang, 'history.open')}
                       </button>
                       <button
                         type="button"
                         className="mini-btn ghost"
                         onClick={() => onDelete(record.id)}
                       >
-                        Удалить
+                        {t(lang, 'history.delete')}
                       </button>
-                      {record.id === currentId && <span className="current-pill">сейчас</span>}
+                      {record.id === currentId && (
+                        <span className="current-pill">{t(lang, 'history.current')}</span>
+                      )}
                     </div>
                   </div>
                 </li>
               ))}
             </ul>
             <button type="button" className="clear-history" onClick={onClear}>
-              Очистить историю
+              {t(lang, 'history.clear')}
             </button>
           </>
         )}

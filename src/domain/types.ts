@@ -34,11 +34,26 @@ export interface BBox {
 
 export type Counts = Record<PartKind, number>;
 
+export type LayoutNameKey =
+  | 'doubleLoop'
+  | 'passingLoop'
+  | 'doublePassingLoop'
+  | 'circle'
+  | 'stadium'
+  | 'longLoop'
+  | 'field'
+  | 'oval'
+  | 'bridge'
+  | 'bridgeLoop'
+  | 'bridgePassingLoop';
+
 export interface Inventory {
   straight: number;
   curve: number;
   switch: number;
   level: number;
+  /** Комплекты моста: 2 пандуса 6392 + 2 арки 6393 (4 детали). */
+  bridge: number;
 }
 
 export interface LayoutModel {
@@ -49,6 +64,8 @@ export interface LayoutModel {
   bbox: BBox;
   fingerprint: string;
   name: string;
+  /** Ключ локализованного названия (для смены языка). */
+  nameKey?: LayoutNameKey;
   /** Сколько кругов нужно, чтобы поезд проехал все детали. */
   lapsToCover: number;
   /** С какого порта начинается маршрут (у двойной петли — со стебля). */
@@ -69,6 +86,7 @@ export const EMPTY_COUNTS: Counts = {
   curve: 0,
   switch: 0,
   level: 0,
+  bridge: 0,
 };
 
 export const DEFAULT_INVENTORY: Inventory = {
@@ -76,45 +94,42 @@ export const DEFAULT_INVENTORY: Inventory = {
   curve: 12,
   switch: 0,
   level: 0,
+  bridge: 0,
 };
 
 /** Наборы, с которых удобно начать. */
 export interface InventoryPreset {
   id: string;
-  title: string;
-  hint: string;
   inventory: Inventory;
 }
 
 export const PRESETS: InventoryPreset[] = [
   {
     id: '10874',
-    title: 'Паровозик 10874',
-    hint: '12 кривых · 2 прямые',
-    inventory: { straight: 2, curve: 12, switch: 0, level: 0 },
+    inventory: { straight: 2, curve: 12, switch: 0, level: 0, bridge: 0 },
   },
   {
     id: '10875',
-    title: 'Грузовой 10875',
-    hint: '14 кривых · 2 прямые · 2 стрелки',
-    inventory: { straight: 2, curve: 14, switch: 2, level: 1 },
+    inventory: { straight: 2, curve: 14, switch: 2, level: 1, bridge: 0 },
   },
   {
     id: '10882',
-    title: 'Набор путей 10882',
-    hint: '10 кривых · 1 прямая · 2 стрелки',
-    inventory: { straight: 1, curve: 10, switch: 2, level: 1 },
+    inventory: { straight: 1, curve: 10, switch: 2, level: 1, bridge: 0 },
   },
   {
     id: 'big',
-    title: 'Паровозик + пути',
-    hint: '22 кривых · 3 прямые · 2 стрелки',
-    inventory: { straight: 3, curve: 22, switch: 2, level: 1 },
+    inventory: { straight: 3, curve: 22, switch: 2, level: 1, bridge: 0 },
   },
   {
     id: 'grand',
-    title: 'Грузовой + пути',
-    hint: '24 кривых · 3 прямые · 4 стрелки',
-    inventory: { straight: 3, curve: 24, switch: 4, level: 1 },
+    inventory: { straight: 3, curve: 24, switch: 4, level: 1, bridge: 0 },
+  },
+  {
+    id: 'bridge-steam',
+    inventory: { straight: 10, curve: 12, switch: 0, level: 0, bridge: 1 },
+  },
+  {
+    id: 'bridge-all',
+    inventory: { straight: 11, curve: 22, switch: 2, level: 1, bridge: 1 },
   },
 ];
