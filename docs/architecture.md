@@ -43,7 +43,10 @@ flowchart LR
 | `src/components/InventoryPanel.tsx` | Инвентарь, пресеты, ползунок, кнопка генерации |
 | `src/components/HistoryModal.tsx` | Список сохранённых треков |
 | `src/components/TrackThumb.tsx` | Лёгкая миниатюра трека для истории |
-| `src/components/SearchBackdrop.tsx` | Декоративная анимация поиска под загрузочным слоем |
+| `src/domain/searchProgress.ts` | Типы реальных кадров поиска: детали, открытые порты, счётчики |
+| `src/domain/searchClient.ts` | Запуск поиска в Web Worker, стриминг прогресса и fallback |
+| `src/domain/search.worker.ts` | Воркер: `generateLayout` + `postMessage` кадров и результата |
+| `src/components/SearchBackdrop.tsx` | Отрисовка реального снимка поиска и открытых портов |
 
 ## Данные
 

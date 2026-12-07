@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { checkLayout } from './domain/verify';
 import {
   expectedTarget,
-  generateLayout,
   recommendation,
   type GenerateFailure,
 } from './domain/generate';
+import { runSearch } from './domain/searchClient';
+import type { SearchProgress } from './domain/searchProgress';
 import {
   formatDate,
   hasSimpleOval,
@@ -56,8 +57,9 @@ function countsLine(record: LayoutRecord, lang: AppState['lang']): string {
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadState(DEFAULT_INVENTORY));
   const [busy, setBusy] = useState(false);
-  // Вариант фоновой формы фиксируется на старте поиска.
-  const [searchVariant, setSearchVariant] = useState(0);
+  // Последний реальный кадр поиска: что уже собрано и какие порты открыты.
+  const [searchProgress, setSearchProgress] =
+    useState<SearchProgress | null>(null);
   const [error, setError] = useState<GenerateFailure | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [repeat, setRepeat] = useState<'history' | 'simple-oval' | null>(null);
@@ -111,31 +113,34 @@ export default function App() {
     setRepeat(null);
     setPlaying(false);
     setSelected(null);
-    setSearchVariant(state.history.length);
+    setSearchProgress(null);
     const startedAt = performance.now();
 
-    window.setTimeout(() => {
+    window.setTimeout(async () => {
       try {
-        const result = generateLayout({
-          inventory,
-          fraction,
-          avoid: recentFingerprints(state.history),
-          seen: historyFingerprints(state.history),
-          seenSimpleOval: hasSimpleOval(state.history),
-          nameKeyCounts: state.history.reduce<Record<string, number>>(
-            (acc, record) => {
-              const key = record.layout.nameKey ?? 'other';
-              acc[key] = (acc[key] ?? 0) + 1;
-              return acc;
-            },
-            {},
-          ),
-          maxSeenTotal: state.history.reduce(
-            (max, record) => Math.max(max, record.layout.total),
-            0,
-          ),
-          lang,
-        });
+        const result = await runSearch(
+          {
+            inventory,
+            fraction,
+            avoid: recentFingerprints(state.history),
+            seen: historyFingerprints(state.history),
+            seenSimpleOval: hasSimpleOval(state.history),
+            nameKeyCounts: state.history.reduce<Record<string, number>>(
+              (acc, record) => {
+                const key = record.layout.nameKey ?? 'other';
+                acc[key] = (acc[key] ?? 0) + 1;
+                return acc;
+              },
+              {},
+            ),
+            maxSeenTotal: state.history.reduce(
+              (max, record) => Math.max(max, record.layout.total),
+              0,
+            ),
+            lang,
+          },
+          (progress) => setSearchProgress(progress),
+        );
         if (result.ok) {
           const record = newRecord(inventory, fraction, result.layout);
           setState((s) => ({
@@ -160,11 +165,12 @@ export default function App() {
         });
         console.error(err);
       } finally {
-        // Даём анимации поиска проявиться даже на быстрых наборах.
-        const wait = Math.max(0, 1100 - (performance.now() - startedAt));
+        // Не мигаем лоадером, если поиск занял считанные миллисекунды.
+        const wait = Math.max(0, 300 - (performance.now() - startedAt));
         window.setTimeout(() => {
           busyRef.current = false;
           setBusy(false);
+          setSearchProgress(null);
         }, wait);
       }
     }, 40);
@@ -467,12 +473,31 @@ export default function App() {
             )}
             {busy && (
               <div className="busy-veil" aria-live="polite">
-                <SearchBackdrop
-                  inventory={state.inventory}
-                  variant={searchVariant}
-                />
+                <SearchBackdrop progress={searchProgress} />
                 <span className="spinner" />
                 <span>{t(lang, 'stage.busy')}</span>
+                {searchProgress && (
+                  <span
+                    className="search-status"
+                    data-phase={searchProgress.phase}
+                    data-family={searchProgress.family}
+                    data-open={searchProgress.openPorts.length}
+                  >
+                    {searchProgress.family === 'matching'
+                      ? `${t(lang, 'stage.searchNetwork')} · ${t(
+                          lang,
+                          'stage.searchOpen',
+                          { n: searchProgress.openPorts.length },
+                        )}`
+                      : `${t(lang, 'stage.searchVariant', {
+                          n: searchProgress.batch,
+                        })} · ${countUnit(
+                          lang,
+                          searchProgress.total,
+                          'piece',
+                        )}`}
+                  </span>
+                )}
               </div>
             )}
           </div>

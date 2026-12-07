@@ -2,7 +2,22 @@ import { LayoutBuilder } from './builder';
 import { checkLayout, hasCollisions } from './verify';
 import { aStarPath, stepPose, type Step } from './astar';
 import { localPaths, toWorld } from './geometry';
-import type { Inventory, PortRef } from './types';
+import type { Counts, Inventory, Joint, PieceModel, PortRef } from './types';
+
+/** Реальный шаг matching-поиска: что уже собрано и какие порты открыты. */
+export interface MatchingStep {
+  attempt: number;
+  phase: 'seed' | 'attach' | 'close' | 'check';
+  pieces: PieceModel[];
+  joints: Joint[];
+  open: PortRef[];
+  openPorts: { x: number; y: number }[];
+  used: Inventory;
+  counts: Counts;
+  total: number;
+}
+
+export type MatchingStepHandler = (step: MatchingStep) => void;
 
 export interface MatchingSolution {
   pieces: LayoutBuilder['pieces'];
@@ -88,6 +103,36 @@ function addPath(
   return { end: cur, open: nextOpen, used: u };
 }
 
+function stepOf(
+  b: LayoutBuilder,
+  open: PortRef[],
+  used: Inventory,
+  attempt: number,
+  phase: MatchingStep['phase'],
+): MatchingStep {
+  const c = counts(b.pieces);
+  return {
+    attempt,
+    phase,
+    pieces: b.pieces.slice(),
+    joints: b.joints.slice(),
+    open: open.map((o) => ({ ...o })),
+    openPorts: open.map((o) => {
+      const p = b.portPose(o);
+      return { x: p.x, y: p.y };
+    }),
+    used: { ...used },
+    counts: c,
+    total:
+      c.straight +
+      c.curve +
+      c.switch +
+      c.level +
+      c.crossing +
+      c.bridge * 4,
+  };
+}
+
 function matching(
   b: LayoutBuilder,
   open: PortRef[],
@@ -96,11 +141,14 @@ function matching(
   deadline: number,
   depth = 0,
   debug = false,
+  attempt = 0,
+  onStep?: MatchingStepHandler,
 ): boolean {
   if (Date.now() > deadline) return false;
   if (open.length === 0) {
     const ok = checkLayout(b.pieces, b.joints, { piece: 0, entry: 'a' }).ok;
     if (debug) console.log('complete check', ok);
+    if (ok && onStep) onStep(stepOf(b, [], used, attempt, 'check'));
     return ok;
   }
   const A = open[0];
@@ -142,17 +190,21 @@ function matching(
     }
     b.connect(res.end, B, true, 8);
     if (!hasCollisions(b.pieces, b.joints)) {
+      const nextOpen = res.open.filter(
+        (o) => !(o.piece === B.piece && o.port === B.port),
+      );
+      if (onStep) onStep(stepOf(b, nextOpen, res.used, attempt, 'close'));
       if (
         matching(
           b,
-          res.open.filter(
-            (o) => !(o.piece === B.piece && o.port === B.port),
-          ),
+          nextOpen,
           res.used,
           inv,
           deadline,
           depth + 1,
           debug,
+          attempt,
+          onStep,
         )
       ) {
         return true;
@@ -171,6 +223,8 @@ function greedyMatching(
   inv: Inventory,
   deadline: number,
   rng: () => number,
+  attempt = 0,
+  onStep?: MatchingStepHandler,
 ): boolean {
   let open = [...startOpen];
   let used = { ...startUsed };
@@ -226,12 +280,15 @@ function greedyMatching(
           !(o.piece === pair.b.piece && o.port === pair.b.port),
       );
       used = res.used;
+      if (onStep) onStep(stepOf(b, open, used, attempt, 'close'));
       connected = true;
       break;
     }
     if (!connected) return false;
   }
-  return checkLayout(b.pieces, b.joints, { piece: 0, entry: 'a' }).ok;
+  const ok = checkLayout(b.pieces, b.joints, { piece: 0, entry: 'a' }).ok;
+  if (ok && onStep) onStep(stepOf(b, [], used, attempt, 'check'));
+  return ok;
 }
 
 function counts(pieces: LayoutBuilder['pieces']) {
@@ -250,6 +307,7 @@ export function solveMatching(
   seed = 1,
   timeBudgetMs = 15000,
   debug = false,
+  onStep?: MatchingStepHandler,
 ): MatchingSolution | null {
   if (inv.crossing < 1 || inv.switch < 2) return null;
   let state = seed >>> 0;
@@ -285,6 +343,7 @@ export function solveMatching(
     }));
     const used = usedOf();
     used.crossing = 1;
+    if (onStep) onStep(stepOf(b, open, used, attempt, 'seed'));
     let ok = true;
 
     const attachNode = (
@@ -320,7 +379,9 @@ export function solveMatching(
           { piece: piece.id, port: 'd' },
         ];
       }
-      return !hasCollisions(b.pieces, b.joints);
+      if (hasCollisions(b.pieces, b.joints)) return false;
+      if (onStep) onStep(stepOf(b, open, used, attempt, 'attach'));
+      return true;
     };
 
     // Уже есть одно пересечение; добавляем остальные пересечения.
@@ -345,8 +406,27 @@ export function solveMatching(
     }
     const solved =
       open.length > 6
-        ? greedyMatching(b, open, used, inv, deadline, rng)
-        : matching(b, open, used, inv, deadline, 0, debug);
+        ? greedyMatching(
+            b,
+            open,
+            used,
+            inv,
+            deadline,
+            rng,
+            attempt,
+            onStep,
+          )
+        : matching(
+            b,
+            open,
+            used,
+            inv,
+            deadline,
+            0,
+            debug,
+            attempt,
+            onStep,
+          );
     if (solved) {
       const c = counts(b.pieces);
       return {

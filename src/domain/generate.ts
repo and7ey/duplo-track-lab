@@ -19,6 +19,10 @@ import { countPieces } from './builder';
 import { solveNetwork } from './networkSolver';
 import { solvePortGraph } from './portSolver';
 import { solveMatching } from './matchingSolver';
+import type {
+  SearchProgress,
+  SearchProgressHandler,
+} from './searchProgress';
 import { rotatePieces } from './transform';
 import {
   countUnit,
@@ -58,6 +62,8 @@ export interface GenerateOptions {
   usePortSolver?: boolean;
   /** Бюджет общего matching-поиска, мс. */
   matchingTimeBudgetMs?: number;
+  /** Колбэк реального прогресса: снимки собираемой сети. */
+  onProgress?: SearchProgressHandler;
   /** Ротация интересных семейств; можно отключить для строгой цели. */
   variety?: boolean;
   seed?: number;
@@ -335,9 +341,40 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     );
   const candidates: Candidate[] = [];
   let tries = 0;
+  let progressSeq = 0;
+  let progressBatch = 0;
+  let lastReport = 0;
+
+  // Реальный прогресс: снимки уже собранных деталей. Троттлинг нужен,
+  // потому что кандидатов могут быть сотни, а рисовать больше ~20 кадров/с
+  // всё равно бессмысленно.
+  const report = (frame: Omit<SearchProgress, 'seq'>) => {
+    if (!options.onProgress) return;
+    const now = Date.now();
+    const minGap = frame.phase === 'candidate' ? 70 : 35;
+    if (now - lastReport < minGap) return;
+    lastReport = now;
+    options.onProgress({
+      ...frame,
+      seq: ++progressSeq,
+      pieces: frame.pieces.slice(),
+      joints: frame.joints.slice(),
+    });
+  };
 
   const consider = (candidate: Candidate) => {
     candidates.push(candidate);
+    report({
+      batch: ++progressBatch,
+      attempt: tries,
+      phase: 'candidate',
+      family: candidate.solverKind ?? 'template',
+      pieces: candidate.build.pieces,
+      joints: candidate.build.joints,
+      openPorts: [],
+      counts: candidate.counts,
+      total: candidate.total,
+    });
   };
 
   for (let attempt = 0; attempt < attempts; attempt++) {
@@ -894,10 +931,26 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     (options.usePortSolver ?? options.variety !== false)
   ) {
     tries++;
+    const matchingBatch = ++progressBatch;
     const matched = solveMatching(
       inv,
       options.seed ?? 1,
       options.matchingTimeBudgetMs ?? 5000,
+      false,
+      (step) => {
+        report({
+          batch: matchingBatch,
+          attempt: step.attempt,
+          phase: step.phase,
+          family: 'matching',
+          pieces: step.pieces,
+          joints: step.joints,
+          openPorts: step.openPorts,
+          counts: step.counts,
+          total: step.total,
+          used: step.used,
+        });
+      },
     );
     if (matched) {
       const fp = layoutFingerprint(matched.pieces);
