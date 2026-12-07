@@ -26,3 +26,26 @@ describe('scaled open-port matching', () => {
   }, 30000);
 
 });
+
+describe('matching scale cap', () => {
+  it('never attempts more than eight open ports', () => {
+    const steps: number[] = [];
+    const sol = solveMatching(
+      {
+        straight: 60,
+        curve: 100,
+        switch: 8,
+        level: 0,
+        crossing: 1,
+        bridge: 0,
+      },
+      1,
+      10000,
+      false,
+      (step) => steps.push(step.open.length),
+    );
+    expect(sol).not.toBeNull();
+    expect(Math.max(...steps)).toBeLessThanOrEqual(8);
+    expect(sol?.counts.switch).toBe(4);
+  }, 20000);
+});

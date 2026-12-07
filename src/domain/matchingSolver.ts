@@ -165,6 +165,7 @@ function matching(
       maxStraights: inv.straight + inv.level - used.straight - used.level,
       slop: 8,
       nodeLimit: 300000,
+      deadline,
     });
     if (debug) {
       console.log(
@@ -259,6 +260,7 @@ function greedyMatching(
           inv.straight + inv.level - used.straight - used.level,
         slop: 8,
         nodeLimit: 300000,
+        deadline,
       });
       if (!path) continue;
       const pieces = b.pieces.length;
@@ -318,11 +320,16 @@ export function solveMatching(
   const deadline = Date.now() + timeBudgetMs;
 
   // Масштабы: от 1 пересечения + 2 стрелок до доступного максимума.
+  // Больше 8 открытых портов не берём: на телефоне A* по 10–12 портам
+  // может думать десятки секунд, а 4 стрелки уже дают полноценную сеть.
+  const MAX_OPEN_PORTS = 8;
   const scales: { crossings: number; switches: number }[] = [];
   const maxCross = Math.min(3, inv.crossing);
   const maxSwitch = Math.min(8, inv.switch - (inv.switch % 2));
   for (let c = 1; c <= maxCross; c++) {
     for (let s = 2; s <= maxSwitch; s += 2) {
+      const openPorts = 4 + 2 * (c - 1) + s;
+      if (openPorts > MAX_OPEN_PORTS) continue;
       scales.push({ crossings: c, switches: s });
     }
   }
@@ -332,9 +339,16 @@ export function solveMatching(
       b.crossings * 2 + b.switches - (a.crossings * 2 + a.switches),
   );
 
+  // Каждому масштабу — свой кусок бюджета, чтобы после неудачи крупной
+  // сети осталось время попробовать меньшую и всё-таки замкнуть трек.
+  const scaleSlice = Math.max(
+    600,
+    Math.floor(timeBudgetMs / Math.max(1, scales.length)),
+  );
   for (let attempt = 0; attempt < 30; attempt++) {
     if (Date.now() > deadline) break;
     const scale = scales[attempt % scales.length];
+    const scaleDeadline = Math.min(deadline, Date.now() + scaleSlice);
     const b = new LayoutBuilder();
     const first = b.add('crossing', null, 'a');
     let open: PortRef[] = ['a', 'b', 'c', 'd'].map((port) => ({
@@ -411,7 +425,7 @@ export function solveMatching(
             open,
             used,
             inv,
-            deadline,
+            scaleDeadline,
             rng,
             attempt,
             onStep,
@@ -421,7 +435,7 @@ export function solveMatching(
             open,
             used,
             inv,
-            deadline,
+            scaleDeadline,
             0,
             debug,
             attempt,

@@ -102,6 +102,8 @@ export interface AStarOptions {
   maxStraights: number;
   slop?: number;
   nodeLimit?: number;
+  /** Абсолютный дедлайн (Date.now); поиск прерывается, чтобы не вешать UI. */
+  deadline?: number;
 }
 
 export function aStarPath(opts: AStarOptions): Step[] | null {
@@ -118,6 +120,7 @@ export function aStarPath(opts: AStarOptions): Step[] | null {
   const key = (p: Pose) =>
     `${Math.round(p.x / 12)}:${Math.round(p.y / 12)}:${Math.round(normDeg(p.h) / 10)}`;
 
+  if (opts.deadline && Date.now() > opts.deadline) return null;
   const heap = new Heap<{
     pose: Pose;
     g: number;
@@ -141,6 +144,13 @@ export function aStarPath(opts: AStarOptions): Step[] | null {
     const node = heap.pop()!;
     nodes++;
     if (nodes > nodeLimit) return null;
+    if (
+      opts.deadline &&
+      (nodes & 1023) === 0 &&
+      Date.now() > opts.deadline
+    ) {
+      return null;
+    }
     if (goalReached(node.pose)) {
       const path: Step[] = [];
       let cur: any = node;
