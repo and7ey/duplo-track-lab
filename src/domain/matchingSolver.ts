@@ -164,6 +164,76 @@ function matching(
   return false;
 }
 
+function greedyMatching(
+  b: LayoutBuilder,
+  startOpen: PortRef[],
+  startUsed: Inventory,
+  inv: Inventory,
+  deadline: number,
+  rng: () => number,
+): boolean {
+  let open = [...startOpen];
+  let used = { ...startUsed };
+  while (open.length) {
+    if (Date.now() > deadline) return false;
+    const pairs: { a: PortRef; b: PortRef; d: number }[] = [];
+    for (let i = 0; i < open.length; i++) {
+      for (let j = i + 1; j < open.length; j++) {
+        const pa = b.portPose(open[i]);
+        const pb = b.portPose(open[j]);
+        pairs.push({
+          a: open[i],
+          b: open[j],
+          d: Math.hypot(pa.x - pb.x, pa.y - pb.y),
+        });
+      }
+    }
+    pairs.sort(
+      (x, y) => x.d + rng() * 40 - (y.d + rng() * 40),
+    );
+    let connected = false;
+    for (const pair of pairs.slice(0, 12)) {
+      const pa = b.portPose(pair.a);
+      const pb = b.portPose(pair.b);
+      const blocked = occupancy(b, [pa, pb]);
+      const path = aStarPath({
+        start: pa,
+        target: pb,
+        blocked,
+        maxCurves: inv.curve - used.curve,
+        maxStraights:
+          inv.straight + inv.level - used.straight - used.level,
+        slop: 8,
+        nodeLimit: 300000,
+      });
+      if (!path) continue;
+      const pieces = b.pieces.length;
+      const joints = b.joints.length;
+      const res = addPath(b, open, used, inv, pair.a, path);
+      if (!res) {
+        b.pieces.length = pieces;
+        b.joints.length = joints;
+        continue;
+      }
+      b.connect(res.end, pair.b, true, 8);
+      if (hasCollisions(b.pieces, b.joints)) {
+        b.pieces.length = pieces;
+        b.joints.length = joints;
+        continue;
+      }
+      open = res.open.filter(
+        (o) =>
+          !(o.piece === pair.b.piece && o.port === pair.b.port),
+      );
+      used = res.used;
+      connected = true;
+      break;
+    }
+    if (!connected) return false;
+  }
+  return checkLayout(b.pieces, b.joints, { piece: 0, entry: 'a' }).ok;
+}
+
 function counts(pieces: LayoutBuilder['pieces']) {
   return {
     straight: pieces.filter((p) => p.kind === 'straight').length,
@@ -188,20 +258,41 @@ export function solveMatching(
     return state / 4294967296;
   };
   const deadline = Date.now() + timeBudgetMs;
-  for (let attempt = 0; attempt < 10; attempt++) {
+
+  // Масштабы: от 1 пересечения + 2 стрелок до доступного максимума.
+  const scales: { crossings: number; switches: number }[] = [];
+  const maxCross = Math.min(3, inv.crossing);
+  const maxSwitch = Math.min(8, inv.switch - (inv.switch % 2));
+  for (let c = 1; c <= maxCross; c++) {
+    for (let s = 2; s <= maxSwitch; s += 2) {
+      scales.push({ crossings: c, switches: s });
+    }
+  }
+  // Сначала крупные сети, затем меньшие как fallback.
+  scales.sort(
+    (a, b) =>
+      b.crossings * 2 + b.switches - (a.crossings * 2 + a.switches),
+  );
+
+  for (let attempt = 0; attempt < 30; attempt++) {
     if (Date.now() > deadline) break;
+    const scale = scales[attempt % scales.length];
     const b = new LayoutBuilder();
-    const cross = b.add('crossing', null, 'a');
+    const first = b.add('crossing', null, 'a');
     let open: PortRef[] = ['a', 'b', 'c', 'd'].map((port) => ({
-      piece: cross.id,
+      piece: first.id,
       port,
     }));
     const used = usedOf();
     used.crossing = 1;
     let ok = true;
-    for (let sw = 0; sw < 2; sw++) {
+
+    const attachNode = (
+      kind: 'switch' | 'crossing',
+    ): boolean => {
+      if (!open.length) return false;
       const attach = open[Math.floor(rng() * open.length)];
-      const n = Math.floor(rng() * 5);
+      const n = Math.floor(rng() * 4);
       const path: Step[] = [];
       let pose = b.portPose(attach);
       for (let i = 0; i < n; i++) {
@@ -210,25 +301,53 @@ export function solveMatching(
         pose = stepPose(pose, k);
       }
       const res = addPath(b, open, used, inv, attach, path);
-      if (!res) {
-        ok = false;
-        break;
+      if (!res) return false;
+      if (kind === 'switch') {
+        const piece = b.add('switch', res.end, 'stem');
+        used.switch++;
+        open = [
+          ...res.open,
+          { piece: piece.id, port: 'l' },
+          { piece: piece.id, port: 'r' },
+        ];
+      } else {
+        const piece = b.add('crossing', res.end, 'a');
+        used.crossing++;
+        open = [
+          ...res.open,
+          { piece: piece.id, port: 'b' },
+          { piece: piece.id, port: 'c' },
+          { piece: piece.id, port: 'd' },
+        ];
       }
-      const swPiece = b.add('switch', res.end, 'stem');
-      used.switch++;
-      open = res.open;
-      open.push(
-        { piece: swPiece.id, port: 'l' },
-        { piece: swPiece.id, port: 'r' },
-      );
-      if (hasCollisions(b.pieces, b.joints)) {
-        ok = false;
-        break;
-      }
+      return !hasCollisions(b.pieces, b.joints);
+    };
+
+    // Уже есть одно пересечение; добавляем остальные пересечения.
+    for (let i = 1; i < scale.crossings && ok; i++) {
+      ok = attachNode('crossing');
+    }
+    // Стрелки.
+    for (let i = 0; i < scale.switches && ok; i++) {
+      ok = attachNode('switch');
     }
     if (!ok) continue;
-    if (debug) console.log('attempt', attempt, 'open', open.length);
-    if (matching(b, open, used, inv, deadline, 0, debug)) {
+    if (open.length % 2 !== 0) continue;
+    if (debug) {
+      console.log(
+        'scale',
+        scale,
+        'open',
+        open.length,
+        'used',
+        used,
+      );
+    }
+    const solved =
+      open.length > 6
+        ? greedyMatching(b, open, used, inv, deadline, rng)
+        : matching(b, open, used, inv, deadline, 0, debug);
+    if (solved) {
       const c = counts(b.pieces);
       return {
         pieces: b.pieces,
