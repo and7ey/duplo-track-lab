@@ -410,7 +410,7 @@ export function PieceShape({ kind, switchState = 0, selected }: PieceShapeProps)
 export function HitPath({ kind }: { kind: PartKind }) {
   if (kind === 'switch') {
     return (
-      <g fill="none" stroke="transparent" strokeWidth={76} pointerEvents="stroke">
+      <g fill="none" stroke="transparent" strokeWidth={64} pointerEvents="stroke">
         <path d={polyline(arcPoints(0, MM.curveRadius, MM.curveRadius, -90, -60))} />
         <path d={polyline(arcPoints(0, -MM.curveRadius, MM.curveRadius, 60, 90))} />
       </g>
@@ -425,7 +425,7 @@ export function HitPath({ kind }: { kind: PartKind }) {
       }
       fill="none"
       stroke="transparent"
-      strokeWidth={76}
+      strokeWidth={64}
       pointerEvents="stroke"
     />
   );
