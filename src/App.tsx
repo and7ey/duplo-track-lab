@@ -125,6 +125,10 @@ export default function App() {
             },
             {},
           ),
+          maxSeenTotal: state.history.reduce(
+            (max, record) => Math.max(max, record.layout.total),
+            0,
+          ),
           lang,
         });
         if (result.ok) {

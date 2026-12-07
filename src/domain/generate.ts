@@ -45,6 +45,8 @@ export interface GenerateOptions {
   preferOverpass?: boolean;
   /** Сколько раз каждая форма уже встречалась в истории. */
   nameKeyCounts?: Record<string, number>;
+  /** Максимальное количество деталей среди сохранённых треков. */
+  maxSeenTotal?: number;
   /** Ротация интересных семейств; можно отключить для строгой цели. */
   variety?: boolean;
   seed?: number;
@@ -286,16 +288,25 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   );
   const attempts = options.attempts ?? 900;
   const avoid = options.avoid ?? new Set<string>();
-  const maxPairs = Math.min(4, Math.floor((inv.curve - 12) / 4));
-  // Половина может содержать больше прямых, чем поместится в итоговый трек:
-  // разъезд заменяет длинный прямой участок и «съедает» его.
-  const maxHalfStraights = Math.min(18, inv.straight + inv.level);
+  const maxPairs = Math.min(16, Math.floor((inv.curve - 12) / 4));
   // Каждый разъезд добавляет 4 кривые к базовым 12, поэтому число разъездов
   // ограничено и запасом кривых: 12 + 4·(пары + разъезды).
   const maxLenses = Math.min(
-    4,
+    12,
     Math.floor(inv.switch / 2),
     maxPairs,
+  );
+  // Половина дублируется. Разъезд и мост заменяют прямые участки, поэтому
+  // их прямые не занимают половину целиком: добавляем их к бюджету.
+  const maxHalfStraights = Math.min(
+    60,
+    Math.floor(
+      (inv.straight +
+        inv.level +
+        4 * maxLenses +
+        8 * Math.min(2, inv.bridge)) /
+        2,
+    ),
   );
 
   const candidates: Candidate[] = [];
@@ -317,15 +328,21 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       }
       pairs = clamp(wanted + randInt(rng, -1, 1), 0, maxPairs);
     }
+    // Если есть стрелки, оставляем место хотя бы для одного разъезда.
+    if (maxLenses > 0 && pairs >= maxPairs) {
+      pairs = Math.max(0, maxPairs - 1);
+    }
     const baseCurves = 12 + 4 * pairs;
 
     // Мост занимает 8 прямых, но сам состоит из 4 деталей: чтобы попасть
     // в цель по количеству, планируем на 4 прямых больше.
     const bridgeGuess =
       inv.bridge > 0 && inv.straight + inv.level >= 8 && rng() < 0.7 ? 1 : 0;
+    // Пары и разъезды делят один бюджет кривых: pairs + lenses ≤ maxPairs.
+    const lensesBudget = Math.max(0, Math.min(maxLenses, maxPairs - pairs));
     const switchGuess =
-      maxLenses > 0 && rng() < 0.7
-        ? 2 * randInt(rng, 1, maxLenses)
+      lensesBudget > 0 && rng() < 0.7
+        ? 2 * randInt(rng, 1, lensesBudget)
         : 0;
     const wantedHalf =
       (target - baseCurves - switchGuess) / 2 + bridgeGuess * 2;
@@ -357,7 +374,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     // Разъезды на длинных прямых участках.
     const lenses: LensSpec[] = [];
     if (
-      maxLenses > 0 &&
+      lensesBudget > 0 &&
       halfStraights >= 1 &&
       rng() < 0.72
     ) {
@@ -365,8 +382,10 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       const usable = runs.filter((r) => r.length >= 4 && r.start > 0);
       if (usable.length) {
         const wanted = Math.min(
-          maxLenses,
-          rng() < 0.55 ? maxLenses : randInt(rng, 1, maxLenses),
+          lensesBudget,
+          rng() < 0.55
+            ? lensesBudget
+            : randInt(rng, 1, lensesBudget),
         );
         const shuffled = [...usable].sort(() => rng() - 0.5);
         for (let li = 0; li < wanted; li++) {
@@ -392,13 +411,17 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
 
     let built: BuildResult;
     try {
-      // Переезды геометрически равны прямой — пусть займут место в треке.
+      // Переезды геометрически равны прямой, но два переезда встык
+      // физически не соединяются — чередуем их с обычными прямыми.
       let levelsLeft = inv.level;
+      let previousLevel = false;
       built = new LayoutBuilder(() => {
-        if (levelsLeft > 0) {
+        if (levelsLeft > 0 && !previousLevel) {
           levelsLeft--;
+          previousLevel = true;
           return 'level';
         }
+        previousLevel = false;
         return 'straight';
       }).buildLoop(items, lenses);
     } catch {
@@ -442,7 +465,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     // Немного поощряем использование переездов, если они есть.
     if (counts.level > 0 && inv.level > 0) score -= 0.2;
     // Свежесть: мягко предпочитаем новую форму, но не в ущерб количеству.
-    if (avoid.has(fp)) score += 12;
+    if (avoid.has(fp)) score += 30;
     score += rng() * 0.9;
 
     consider({
@@ -471,7 +494,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     for (let a = 0; a <= maxA; a++) {
       const baseStraights = 8 + 4 * a;
       const maxN = Math.min(
-        8,
+        16,
         Math.floor((inv.straight + inv.level - baseStraights) / 2),
       );
       for (let n = 0; n <= maxN; n++) {
@@ -517,7 +540,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
           score -= overpasses * 6;
           if (n > 0) score -= 10 + n * 1.5;
           score += Math.max(0, aspect - 2.6) * 6;
-          if (avoid.has(fp)) score += 12;
+          if (avoid.has(fp)) score += 30;
           score += rng() * 0.5;
           consider({
             build: built,
@@ -564,7 +587,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
           if (total < target) score += (target - total) * 1.5;
           score -= 4;
           score += Math.max(0, aspect - 2.6) * 6;
-          if (avoid.has(fp)) score += 12;
+          if (avoid.has(fp)) score += 30;
           score += rng() * 0.6;
           consider({
             build: built,
@@ -603,7 +626,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
         ) {
           const fp = layoutFingerprint(built.pieces);
           let score = Math.abs(total - target) * 6;
-          if (avoid.has(fp)) score += 12;
+          if (avoid.has(fp)) score += 30;
           score += 2.5;
           consider({
             build: built,
@@ -636,9 +659,10 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   // кандидатов — так генерация остаётся быстрой.
   candidates.sort((a, b) => a.score - b.score);
 
-  // Ротация интересных семейств: путепровод, восьмёрка, двойная петля,
-  // разъезды. Выбираем семейство, которое реже всего встречалось в истории,
-  // но только если его размер не сильно выбивается из выбранной доли.
+  // Ротация семейств: сначала выбираем семейство, которое реже встречалось
+  // в истории, затем — вариант, ближайший к цели и ещё не повторявшийся.
+  // Так большой набор не застревает на маленькой «интересной» форме, а
+  // путепровод/восьмёрка/dogbone всё равно получают свой черёд.
   const familyPriority: Record<string, number> = {
     splitOverpass: 0,
     overpass: 1,
@@ -646,29 +670,75 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     doubleLoop: 3,
     doublePassingLoop: 4,
     passingLoop: 5,
+    bridgePassingLoop: 6,
+    bridgeLoop: 7,
+    crossingLoop: 8,
+    clover: 9,
+    doubleCrossover: 10,
+    field: 11,
+    longLoop: 12,
+    stadium: 13,
+    oval: 14,
+    circle: 15,
   };
   const usage = options.nameKeyCounts ?? {};
-  const sizeLimit = target * 1.35 + 4;
   const interesting =
     options.variety === false
       ? []
       : candidates.filter(
           (c) =>
-            c.nameKey in familyPriority &&
-            c.total <= sizeLimit &&
-            options.fraction >= 0.5,
+            c.nameKey in familyPriority && options.fraction >= 0.5,
         );
+  const closest = (best: Candidate, cur: Candidate): Candidate => {
+    const bDev = Math.abs(best.total - target);
+    const cDev = Math.abs(cur.total - target);
+    if (Math.abs(cDev - bDev) > 8) return cDev < bDev ? cur : best;
+    const bNovel = !avoid.has(best.fingerprint);
+    const cNovel = !avoid.has(cur.fingerprint);
+    if (bNovel !== cNovel) return cNovel ? cur : best;
+    if (cDev !== bDev) return cDev < bDev ? cur : best;
+    const bp = familyPriority[best.nameKey] ?? 99;
+    const cp = familyPriority[cur.nameKey] ?? 99;
+    if (cp !== bp) return cp < bp ? cur : best;
+    return cur.score < best.score ? cur : best;
+  };
+  const signatureFamilies = new Set([
+    'splitOverpass',
+    'overpass',
+    'figureEight',
+    'doubleLoop',
+  ]);
   let preferred: Candidate | undefined;
   if (interesting.length) {
-    preferred = interesting.reduce((best, cur) => {
-      const bk = usage[best.nameKey] ?? 0;
-      const ck = usage[cur.nameKey] ?? 0;
-      if (ck !== bk) return ck < bk ? cur : best;
-      const bp = familyPriority[best.nameKey] ?? 99;
-      const cp = familyPriority[cur.nameKey] ?? 99;
-      if (cp !== bp) return cp < bp ? cur : best;
-      return cur.score < best.score ? cur : best;
-    });
+    const large = interesting.filter((c) => c.total >= target * 0.5);
+    const unusedSignature = interesting.filter(
+      (c) =>
+        signatureFamilies.has(c.nameKey) && (usage[c.nameKey] ?? 0) === 0,
+    );
+    if (
+      large.length &&
+      (options.maxSeenTotal ?? 0) < target * 0.5
+    ) {
+      // Пока в истории нет трека, сопоставимого с целью, строим самый
+      // близкий крупный трек, а не маленькую «интересную» форму.
+      preferred = large.reduce(closest);
+    } else if (unusedSignature.length) {
+      // Затем — сигнатурные формы: раздвинутый/обычный путепровод,
+      // восьмёрка, двойная петля.
+      preferred = unusedSignature.reduce((best, cur) => {
+        const bp = familyPriority[best.nameKey] ?? 99;
+        const cp = familyPriority[cur.nameKey] ?? 99;
+        if (cp !== bp) return cp < bp ? cur : best;
+        return closest(best, cur);
+      });
+    } else {
+      preferred = interesting.reduce((best, cur) => {
+        const bk = usage[best.nameKey] ?? 0;
+        const ck = usage[cur.nameKey] ?? 0;
+        if (ck !== bk) return ck < bk ? cur : best;
+        return closest(best, cur);
+      });
+    }
   }
   if (options.preferOverpass) {
     const over = candidates.find((c) => c.overpasses > 0);
@@ -854,7 +924,7 @@ export function recommendation(
   const maxSwitchPairs = Math.min(
     Math.floor((inv.curve - 12) / 4),
     Math.floor(inv.switch / 2),
-    4,
+    12,
   );
   const maxSwitches = maxSwitchPairs * 2;
   if (inv.switch >= 2 && maxSwitches === 0) {

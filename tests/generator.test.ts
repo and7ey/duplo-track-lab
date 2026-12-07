@@ -309,7 +309,7 @@ describe('generator', () => {
     expect(result.missingCurves).toBe(2);
   });
 
-  it('builds an overpass automatically when a bridge fits', () => {
+  it('builds a large track first for a big bridge collection', () => {
     const result = generateLayout({
       inventory: inv({
         curve: 20,
@@ -319,6 +319,29 @@ describe('generator', () => {
       }),
       fraction: 1,
       seed: 51,
+      attempts: 600,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(['bridgePassingLoop', 'splitOverpass']).toContain(
+      result.layout.nameKey,
+    );
+    expect(result.layout.total).toBeGreaterThan(40);
+    expect(result.check.ok).toBe(true);
+  });
+
+  it('rotates to a split overpass after a large track', () => {
+    const result = generateLayout({
+      inventory: inv({
+        curve: 20,
+        straight: 20,
+        switch: 20,
+        bridge: 4,
+      }),
+      fraction: 1,
+      nameKeyCounts: { bridgePassingLoop: 1 },
+      maxSeenTotal: 100,
+      seed: 54,
       attempts: 600,
     });
     expect(result.ok).toBe(true);
@@ -342,6 +365,7 @@ describe('generator', () => {
       }),
       fraction: 1,
       nameKeyCounts: { overpass: 3, splitOverpass: 3 },
+      maxSeenTotal: 100,
       seed: 52,
       attempts: 600,
     });
@@ -370,6 +394,39 @@ describe('generator', () => {
     ).toBeGreaterThanOrEqual(1);
     expect(result.check.ok).toBe(true);
   });
+
+  it('uses most of a huge inventory and rotates split bridge and dogbone', () => {
+    const inventory = inv({
+      curve: 50,
+      straight: 50,
+      switch: 50,
+      level: 50,
+      bridge: 2,
+    });
+    const usage: Record<string, number> = {};
+    const keys: string[] = [];
+    const totals: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const result = generateLayout({
+        inventory,
+        fraction: 1,
+        nameKeyCounts: { ...usage },
+        maxSeenTotal: totals.length ? Math.max(...totals) : 0,
+        seed: 100 + i,
+        attempts: 600,
+      });
+      expect(result.ok, `seed ${i}`).toBe(true);
+      if (!result.ok) continue;
+      keys.push(result.layout.nameKey ?? '?');
+      totals.push(result.layout.total);
+      usage[result.layout.nameKey ?? '?'] =
+        (usage[result.layout.nameKey ?? '?'] ?? 0) + 1;
+      expect(result.check.ok, `check ${i}`).toBe(true);
+    }
+    expect(totals[0]).toBeGreaterThan(120);
+    expect(keys[1]).toBe('splitOverpass');
+    expect(keys[3]).toBe('doubleLoop');
+  }, 30000);
 
   it('stays within inventory across many seeds', { timeout: 30000 }, () => {
     const inventory = inv({ curve: 24, straight: 6, switch: 4, level: 1 });
