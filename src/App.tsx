@@ -16,7 +16,12 @@ import {
   saveState,
   type AppState,
 } from './domain/storage';
-import { DEFAULT_INVENTORY, type Inventory, type LayoutRecord } from './domain/types';
+import {
+  DEFAULT_INVENTORY,
+  PRESETS,
+  type Inventory,
+  type LayoutRecord,
+} from './domain/types';
 import {
   countUnit,
   describeCounts,
@@ -70,7 +75,10 @@ export default function App() {
       piece: 0,
       entry: layout.startEntry,
     });
-  }, [layout]);
+    // Положение стрелок не влияет на проверку проезда; не пересчитываем
+    // маршрут при каждом тапе по стрелке.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout?.fingerprint]);
 
   useEffect(() => {
     saveState(state);
@@ -143,7 +151,18 @@ export default function App() {
   useEffect(() => {
     if (initialised.current) return;
     initialised.current = true;
-    if (!current) runGenerate();
+    const presetId = new URLSearchParams(window.location.search).get('preset');
+    const preset = PRESETS.find((p) => p.id === presetId);
+    if (preset) {
+      setState((s) => ({
+        ...s,
+        inventory: { ...preset.inventory },
+        fraction: 1,
+      }));
+      runGenerate({ ...preset.inventory }, 1);
+    } else if (!current) {
+      runGenerate();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -178,7 +197,6 @@ export default function App() {
   };
 
   const toggleSwitch = (pieceId: number) => {
-    setPlaying(false);
     setState((s) => {
       const history = s.history.map((record) => {
         if (record.id !== s.currentId) return record;
@@ -373,7 +391,6 @@ export default function App() {
                 <TrackCanvas
                   lang={lang}
                   layout={layout}
-                  check={check}
                   numbers={state.numbers}
                   showRoute={state.route}
                   playing={playing}

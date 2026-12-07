@@ -66,11 +66,12 @@ const ru: Dict = {
   'preset.grand': 'Грузовой + пути',
   'preset.bridge-steam': 'Паровозик + мост',
   'preset.bridge-all': 'Всё вместе + мост',
+  'preset.overpass': 'Мост через путь',
 
   'stage.eyebrow': 'Твой трек',
   'stage.empty': 'Пока пусто',
   'stage.total': 'всего {n}',
-  'stage.bothBranches': 'поезд проедет обе ветки',
+  'stage.bothBranches': 'переключай стрелки, чтобы объехать всё',
   'stage.laps': '{n} до полного проезда',
   'stage.numbers': 'Номера',
   'stage.route': 'Маршрут',
@@ -111,7 +112,7 @@ const ru: Dict = {
   'switch.right': 'правая',
   'tip.switches': 'Стрелки',
   'tip.text':
-    'У стрелки нет прямого проезда: поезд всегда уходит в левую или правую ветку. Нажми на стрелку прямо на карте, чтобы переключить рычаг, — и поезд проедет вторую ветку. Кнопка «Поехали» показывает это автоматически.',
+    'У стрелки нет прямого проезда: поезд всегда уходит в левую или правую ветку. Нажми на стрелку прямо на карте — направление меняется сразу, и поезд поедет по выбранной ветке. Кнопка «Поехали» просто запускает поезд.',
 
   'mini.recent': 'Недавние треки',
   'mini.all': 'Все {n}',
@@ -224,6 +225,7 @@ const ru: Dict = {
   'names.bridge': 'Мост',
   'names.bridgeLoop': 'Мостовая петля',
   'names.bridgePassingLoop': 'Мост и разъезд',
+  'names.overpass': 'Мост через путь',
 
   'date.today': 'сегодня, {time}',
   'date.yesterday': 'вчера, {time}',
@@ -282,11 +284,12 @@ const en: Dict = {
   'preset.grand': 'Cargo + tracks',
   'preset.bridge-steam': 'Steam + bridge',
   'preset.bridge-all': 'Everything + bridge',
+  'preset.overpass': 'Bridge overpass',
 
   'stage.eyebrow': 'Your track',
   'stage.empty': 'Nothing yet',
   'stage.total': '{n} total',
-  'stage.bothBranches': 'the train will cover both branches',
+  'stage.bothBranches': 'flip switches to explore the loop',
   'stage.laps': '{n} to cover everything',
   'stage.numbers': 'Numbers',
   'stage.route': 'Route',
@@ -327,7 +330,7 @@ const en: Dict = {
   'switch.right': 'right',
   'tip.switches': 'Switches',
   'tip.text':
-    'A switch has no straight route: the train always takes the left or right branch. Tap the switch on the map to move the lever — and the train will take the other branch. “Go” shows this automatically.',
+    'A switch has no straight route: the train always takes the left or right branch. Tap the switch on the map — the direction changes immediately and the train takes that branch. “Go” just starts the train.',
 
   'mini.recent': 'Recent tracks',
   'mini.all': 'All {n}',
@@ -438,6 +441,7 @@ const en: Dict = {
   'names.bridge': 'Bridge',
   'names.bridgeLoop': 'Bridge loop',
   'names.bridgePassingLoop': 'Bridge & passing loop',
+  'names.overpass': 'Bridge overpass',
 
   'date.today': 'today, {time}',
   'date.yesterday': 'yesterday, {time}',

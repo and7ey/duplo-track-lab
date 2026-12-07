@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { generateLayout } from '../src/domain/generate';
 import { LayoutBuilder } from '../src/domain/builder';
-import { checkLayout, layoutFingerprint } from '../src/domain/verify';
+import {
+  checkLayout,
+  countBridgeOverpasses,
+  layoutFingerprint,
+} from '../src/domain/verify';
 import { rotatePieces } from '../src/domain/transform';
 import type { Inventory } from '../src/domain/types';
 
@@ -192,6 +196,43 @@ describe('generator', () => {
       expect(result.check.ok, `seed ${seed} check`).toBe(true);
       expect(result.layout.bbox.maxX - result.layout.bbox.minX).toBeGreaterThan(0);
     }
+  });
+
+  it('builds a bridge over another path', () => {
+    const result = generateLayout({
+      inventory: inv({ curve: 18, straight: 8, bridge: 1 }),
+      fraction: 1,
+      seed: 21,
+      attempts: 400,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.nameKey).toBe('overpass');
+    expect(result.layout.counts.curve).toBe(18);
+    expect(result.layout.counts.straight).toBe(8);
+    expect(result.layout.counts.bridge).toBe(1);
+    expect(
+      countBridgeOverpasses(result.layout.pieces, result.layout.joints),
+    ).toBeGreaterThanOrEqual(1);
+    expect(result.check.ok).toBe(true);
+  });
+
+  it('extends the overpass sides with extra straights', () => {
+    const result = generateLayout({
+      inventory: inv({ curve: 18, straight: 12, bridge: 1 }),
+      fraction: 1,
+      seed: 22,
+      attempts: 400,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.counts.curve).toBe(18);
+    expect(result.layout.counts.straight).toBe(12);
+    expect(result.layout.counts.bridge).toBe(1);
+    expect(
+      countBridgeOverpasses(result.layout.pieces, result.layout.joints),
+    ).toBeGreaterThanOrEqual(1);
+    expect(result.check.ok).toBe(true);
   });
 
   it('reports missing curves for a 10882-only box', () => {

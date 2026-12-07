@@ -45,7 +45,8 @@ export type LayoutNameKey =
   | 'oval'
   | 'bridge'
   | 'bridgeLoop'
-  | 'bridgePassingLoop';
+  | 'bridgePassingLoop'
+  | 'overpass';
 
 export interface Inventory {
   straight: number;
@@ -131,5 +132,9 @@ export const PRESETS: InventoryPreset[] = [
   {
     id: 'bridge-all',
     inventory: { straight: 11, curve: 22, switch: 2, level: 1, bridge: 1 },
+  },
+  {
+    id: 'overpass',
+    inventory: { straight: 8, curve: 18, switch: 0, level: 0, bridge: 1 },
   },
 ];

@@ -154,6 +154,124 @@ function boxesApart(a: BBox, b: BBox, limit: number): boolean {
   );
 }
 
+interface Intersection {
+  t: number;
+  u: number;
+}
+
+function segmentIntersection(
+  a1: Vec,
+  a2: Vec,
+  b1: Vec,
+  b2: Vec,
+): Intersection | null {
+  const rx = a2.x - a1.x;
+  const ry = a2.y - a1.y;
+  const sx = b2.x - b1.x;
+  const sy = b2.y - b1.y;
+  const denom = rx * sy - ry * sx;
+  if (Math.abs(denom) < 1e-9) return null;
+  const qx = b1.x - a1.x;
+  const qy = b1.y - a1.y;
+  const t = (qx * sy - qy * sx) / denom;
+  const u = (qx * ry - qy * rx) / denom;
+  if (t < -1e-6 || t > 1 + 1e-6 || u < -1e-6 || u > 1 + 1e-6) {
+    return null;
+  }
+  return { t, u };
+}
+
+function lineAngleDiff(a1: Vec, a2: Vec, b1: Vec, b2: Vec): number {
+  const a = Math.atan2(a2.y - a1.y, a2.x - a1.x);
+  const b = Math.atan2(b2.y - b1.y, b2.x - b1.x);
+  let d = Math.abs(((a - b) * 180) / Math.PI) % 180;
+  if (d > 90) d = 180 - d;
+  return d;
+}
+
+function closestOnSegment(
+  p: Vec,
+  a: Vec,
+  b: Vec,
+): { point: Vec; t: number; distance: number } {
+  const vx = b.x - a.x;
+  const vy = b.y - a.y;
+  const len2 = vx * vx + vy * vy;
+  const t =
+    len2 === 0
+      ? 0
+      : Math.max(
+          0,
+          Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / len2),
+        );
+  const point = { x: a.x + vx * t, y: a.y + vy * t };
+  return { point, t, distance: distance(p, point) };
+}
+
+/**
+ * Мост может проходить над другим путём, если тот пересекает его среднюю
+ * арочную часть (не рампы) под достаточно прямым углом и не подходит к мосту
+ * вплотную за пределами арки.
+ */
+export function isBridgeOverpass(
+  bridge: PieceModel,
+  other: PieceModel,
+): boolean {
+  if (bridge.kind !== 'bridge' || other.kind === 'bridge') return false;
+  const a = bridge.ports.a;
+  const b = bridge.ports.b;
+  if (!a || !b) return false;
+  const otherPaths = localPaths(other.kind).map((path) =>
+    path.points.map((p) => toWorld(other, p)),
+  );
+  let crossed = false;
+  for (const points of otherPaths) {
+    for (let i = 1; i < points.length; i++) {
+      const hit = segmentIntersection(a, b, points[i - 1], points[i]);
+      if (
+        hit &&
+        hit.t >= 0.36 &&
+        hit.t <= 0.64 &&
+        lineAngleDiff(a, b, points[i - 1], points[i]) >= 60
+      ) {
+        crossed = true;
+      }
+    }
+  }
+  if (!crossed) return false;
+  for (const points of otherPaths) {
+    for (const p of points) {
+      const close = closestOnSegment(p, a, b);
+      if (
+        close.distance < CLEARANCE_LIMIT &&
+        (close.t < 0.34 || close.t > 0.66)
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/** Сколько раз мост проходит над другими путями. */
+export function countBridgeOverpasses(
+  pieces: PieceModel[],
+  joints: Joint[],
+): number {
+  let count = 0;
+  for (let i = 0; i < pieces.length; i++) {
+    for (let j = i + 1; j < pieces.length; j++) {
+      if (pieces[i].kind !== 'bridge' && pieces[j].kind !== 'bridge') continue;
+      if (pieces[i].kind === 'bridge' && pieces[j].kind === 'bridge') continue;
+      if (piecesTouch(i, j, joints)) continue;
+      const bridge = pieces[i].kind === 'bridge' ? pieces[i] : pieces[j];
+      const other = pieces[i].kind === 'bridge' ? pieces[j] : pieces[i];
+      if (isBridgeOverpass(bridge, other)) count++;
+    }
+  }
+  return count;
+}
+
 /** Быстрая проверка столкновений: выходит на первом же сближении. */
 export function hasCollisions(
   pieces: PieceModel[],
@@ -179,6 +297,17 @@ export function hasCollisions(
     for (let j = i + 1; j < pieces.length; j++) {
       if (piecesTouch(i, j, joints)) continue;
       if (boxesApart(boxes[i], boxes[j], 0)) continue;
+      if (pieces[i].kind === 'bridge' || pieces[j].kind === 'bridge') {
+        if (
+          pieces[i].kind !== pieces[j].kind &&
+          isBridgeOverpass(
+            pieces[i].kind === 'bridge' ? pieces[i] : pieces[j],
+            pieces[i].kind === 'bridge' ? pieces[j] : pieces[i],
+          )
+        ) {
+          continue;
+        }
+      }
       const pairLimit =
         pieces[i].kind === 'level' || pieces[j].kind === 'level'
           ? 100
@@ -234,6 +363,95 @@ export interface DirectedState {
 }
 
 const keyOf = (state: DirectedState) => `${state.piece}:${state.entry}`;
+
+/** Один шаг по текущему положению стрелок. */
+export interface SwitchStep {
+  from: string;
+  to: string;
+  next: DirectedState;
+}
+
+export function nextStepForState(
+  state: DirectedState,
+  pieces: PieceModel[],
+  joints: Joint[],
+): SwitchStep | null {
+  const piece = pieces[state.piece];
+  if (!piece) return null;
+  const options = outgoing(state, pieces, joints);
+  if (!options.length) return null;
+  let chosen = options[0];
+  if (piece.kind === 'switch' && state.entry === 'stem') {
+    const arm = piece.switchState === 0 ? 'l' : 'r';
+    chosen = options.find((o) => o.exit === arm) ?? options[0];
+  }
+  return { from: state.entry, to: chosen.exit, next: chosen.next };
+}
+
+export function nextStateAfter(
+  piece: number,
+  exitPort: string,
+  joints: Joint[],
+): DirectedState | null {
+  const mate = partnerOf({ piece, port: exitPort }, joints);
+  return mate ? { piece: mate.piece, entry: mate.port } : null;
+}
+
+export interface SwitchRoute {
+  route: Traversal[];
+  points: Vec[];
+  length: number;
+}
+
+/**
+ * Маршрут, который поезд реально проедет при текущем положении стрелок.
+ * Берётся цикл из функционального графа состояний; если стартовое состояние
+ * не на цикле, возвращается сам цикл (поезд стартует с него).
+ */
+export function routeForSwitchStates(
+  pieces: PieceModel[],
+  joints: Joint[],
+  start: DirectedState,
+): SwitchRoute {
+  const steps: Traversal[] = [];
+  const seen = new Map<string, number>();
+  let state = start;
+  let cycleStart = 0;
+  const maxSteps = Math.max(64, pieces.length * 8);
+  for (let i = 0; i < maxSteps; i++) {
+    const k = keyOf(state);
+    if (seen.has(k)) {
+      cycleStart = seen.get(k)!;
+      break;
+    }
+    seen.set(k, steps.length);
+    const step = nextStepForState(state, pieces, joints);
+    if (!step) break;
+    steps.push({ piece: state.piece, from: state.entry, to: step.to });
+    state = step.next;
+  }
+  const route = steps.slice(cycleStart);
+  const points: Vec[] = [];
+  let length = 0;
+  for (const tr of route) {
+    const piece = pieces[tr.piece];
+    if (!piece) continue;
+    const path = localPaths(piece.kind).find(
+      (p) => p.from === tr.from && p.to === tr.to,
+    );
+    if (!path) continue;
+    for (const p of path.points) {
+      const w = toWorld(piece, p);
+      if (!points.length || distance(points[points.length - 1], w) > 0.01) {
+        points.push(w);
+      }
+    }
+  }
+  for (let i = 1; i < points.length; i++) {
+    length += distance(points[i - 1], points[i]);
+  }
+  return { route, points, length };
+}
 
 function partnerOf(
   port: PortRef,

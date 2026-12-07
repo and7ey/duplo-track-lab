@@ -9,6 +9,7 @@ import {
   layoutFingerprint,
   nameKeyForLayout,
   checkLayout,
+  countBridgeOverpasses,
   hasCollisions,
   hasLevelConflict,
   minimumClearance,
@@ -180,6 +181,7 @@ interface Candidate {
   nameKey: LayoutNameKey;
   score: number;
   lenses: number;
+  overpasses: number;
   startEntry: 'a' | 'stem';
 }
 
@@ -378,6 +380,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     if (hasLevelConflict(built.pieces, built.joints)) continue;
 
     if (hasCollisions(built.pieces, built.joints)) continue;
+    const overpasses = countBridgeOverpasses(built.pieces, built.joints);
 
     // Вытянутые треки кладём горизонтально — так лучше видно на экране.
     const rawBox = layoutBBox(built.pieces);
@@ -398,6 +401,8 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     if (counts.switch > 0) score -= 1.5;
     if (counts.bridge > 0) score -= 3;
     else if (inv.bridge > 0) score += 1;
+    // Мост над другим путём — то, ради чего мост и добавляли.
+    score -= overpasses * 6;
     score += Math.max(0, aspect - 2.6) * 6;
     if (Math.min(w, h) < 480) score += (480 - Math.min(w, h)) * 0.02;
     // Немного поощряем использование переездов, если они есть.
@@ -411,11 +416,79 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       counts,
       total,
       fingerprint: fp,
-      nameKey: nameKeyForLayout(built.pieces, bbox, 1),
+      nameKey:
+        overpasses > 0
+          ? 'overpass'
+          : nameKeyForLayout(built.pieces, bbox, 1),
       score,
       lenses: lenses.length,
+      overpasses,
       startEntry: 'a',
     });
+  }
+
+  // Мост через другой путь: две боковые петли, нижняя прямая и мост по центру.
+  // Базовая форма — 18 кривых + 8 прямых + мост (30 деталей); каждая
+  // дополнительная пара прямых на боковых петлях добавляет 4 детали.
+  if (inv.curve >= 18 && inv.straight >= 8 && inv.bridge >= 1) {
+    const maxA = Math.min(4, Math.floor((inv.straight - 8) / 4));
+    for (let a = 0; a <= maxA; a++) {
+      tries++;
+      try {
+        const items: SeqItem[] = [{ kind: 'bridge' }];
+        for (let i = 0; i < a; i++) items.push({ kind: 'straight' });
+        for (let i = 0; i < 6; i++) items.push({ kind: 'curve', turn: 1 });
+        for (let i = 0; i < 2 + a; i++) items.push({ kind: 'straight' });
+        for (let i = 0; i < 3; i++) items.push({ kind: 'curve', turn: 1 });
+        for (let i = 0; i < 4; i++) items.push({ kind: 'straight' });
+        for (let i = 0; i < 3; i++) items.push({ kind: 'curve', turn: -1 });
+        for (let i = 0; i < 2 + a; i++) items.push({ kind: 'straight' });
+        for (let i = 0; i < 6; i++) items.push({ kind: 'curve', turn: -1 });
+        for (let i = 0; i < a; i++) items.push({ kind: 'straight' });
+
+        const built = new LayoutBuilder().buildLoop(items, []);
+        const counts = countPieces(built.pieces);
+        if (exceedsInventory(counts, inv)) continue;
+        if (hasLevelConflict(built.pieces, built.joints)) continue;
+        if (hasCollisions(built.pieces, built.joints)) continue;
+        const overpasses = countBridgeOverpasses(
+          built.pieces,
+          built.joints,
+        );
+        if (overpasses === 0) continue;
+
+        const rawBox = layoutBBox(built.pieces);
+        if (rawBox.maxY - rawBox.minY > rawBox.maxX - rawBox.minX) {
+          rotatePieces(built.pieces, built.joints, 90);
+        }
+        const total = totalOf(counts);
+        const fp = layoutFingerprint(built.pieces);
+        const bbox = layoutBBox(built.pieces);
+        const w = bbox.maxX - bbox.minX;
+        const h = bbox.maxY - bbox.minY;
+        const aspect = Math.max(w, h) / Math.max(1, Math.min(w, h));
+        let score = Math.abs(total - target) * 6;
+        if (total < target) score += (target - total) * 1.5;
+        score -= 3;
+        score -= overpasses * 6;
+        score += Math.max(0, aspect - 2.6) * 6;
+        if (avoid.has(fp)) score += 12;
+        score += rng() * 0.5;
+        consider({
+          build: built,
+          counts,
+          total,
+          fingerprint: fp,
+          nameKey: 'overpass',
+          score,
+          lenses: 0,
+          overpasses,
+          startEntry: 'a',
+        });
+      } catch {
+        // Шаблон не подошёл — пробуем следующий размер.
+      }
+    }
   }
 
   // Двойная петля — отдельное семейство для случая «много кривых, нет прямых».
@@ -446,6 +519,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
             nameKey: 'doubleLoop',
             score,
             lenses: 0,
+            overpasses: 0,
             startEntry: 'stem',
           });
         }
@@ -531,7 +605,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   }
 
   const clearance = minimumClearance(chosen.build.pieces, chosen.build.joints);
-  if (clearance < 65 && clearance > 0) {
+  if (chosen.overpasses === 0 && clearance < 65 && clearance > 0) {
     note = (note ? note + ' ' : '') + t(lang, 'gen.note.gap');
   }
 

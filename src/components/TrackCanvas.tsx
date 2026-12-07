@@ -13,7 +13,13 @@ import {
   type Vec,
 } from '../domain/geometry';
 import type { LayoutModel, PieceModel } from '../domain/types';
-import type { LayoutCheck } from '../domain/verify';
+import {
+  nextStateAfter,
+  nextStepForState,
+  routeForSwitchStates,
+  type DirectedState,
+  type Traversal,
+} from '../domain/verify';
 import { countUnit, layoutName, t, type Lang } from '../i18n';
 import { HitPath, PieceShape } from './PieceShape';
 
@@ -32,7 +38,6 @@ interface ViewBox {
 interface TrackCanvasProps {
   lang: Lang;
   layout: LayoutModel;
-  check: LayoutCheck;
   numbers: boolean;
   showRoute: boolean;
   playing: boolean;
@@ -43,6 +48,16 @@ interface TrackCanvasProps {
 }
 
 const SPEED_MM_S = 420;
+
+interface CurrentTraversal {
+  piece: number;
+  from: string;
+  to: string;
+  points: Vec[];
+  length: number;
+  progress: number;
+  next: DirectedState;
+}
 
 function fitView(layout: LayoutModel, size: Size): ViewBox {
   const { bbox } = layout;
@@ -154,7 +169,6 @@ function TrainShape() {
 export function TrackCanvas({
   lang,
   layout,
-  check,
   numbers,
   showRoute,
   playing,
@@ -175,10 +189,20 @@ export function TrackCanvas({
     angle: 0,
   });
   const [notice, setNotice] = useState<string | null>(null);
+  const [trainOnBridge, setTrainOnBridge] = useState(false);
   const noticeTimer = useRef(0);
-  const distanceRef = useRef(0);
-  const switchStatesRef = useRef<Map<number, 0 | 1>>(new Map());
-  const [, forceSwitchRender] = useState(0);
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const activeRoute = useMemo(
+    () =>
+      routeForSwitchStates(layout.pieces, layout.joints, {
+        piece: 0,
+        entry: layout.startEntry,
+      }),
+    [layout],
+  );
+  const currentRef = useRef<CurrentTraversal | null>(null);
+  const lastRouteRef = useRef<typeof activeRoute | null>(null);
   const pointers = useRef<Map<number, { x: number; y: number }>>(new Map());
   const downPiece = useRef<number | null>(null);
   const gesture = useRef<{
@@ -207,77 +231,114 @@ export function TrackCanvas({
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [layout]);
-
-  useEffect(() => {
-    setView(fitView(layout, size));
-    // Небольшой сдвиг от стыка, чтобы поезд не закрывал номера деталей.
-    distanceRef.current = check.routeLength * 0.018;
-    switchStatesRef.current = new Map();
-    const t = distanceRef.current / Math.max(1, check.routeLength);
-    const p = pointAlong(check.routePoints, t);
-    setTrain({ x: p.p.x, y: p.p.y, angle: p.angle });
-    setNotice(null);
+    // Вписываем только при новой форме, а не при каждом переключении стрелки.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout.fingerprint]);
 
-  /* ------------------------------------------------------------- анимация */
-  const switchEvents = useMemo(() => {
-    const events: { dist: number; piece: number; state: 0 | 1 }[] = [];
-    let dist = 0;
-    for (const tr of check.route) {
-      const piece = layout.pieces[tr.piece];
-      if (piece.kind === 'switch') {
-        if (tr.from === 'stem') {
-          events.push({ dist, piece: piece.id, state: tr.to === 'l' ? 0 : 1 });
-        } else {
-          events.push({ dist, piece: piece.id, state: tr.from === 'l' ? 0 : 1 });
-        }
-      }
-      dist += pathLength(worldPath(piece, tr.from, tr.to));
-    }
-    return events;
-  }, [check, layout.pieces]);
+  const applyCurrent = (cur: CurrentTraversal, progress: number) => {
+    const p = pointAlong(cur.points, progress);
+    setTrain({ x: p.p.x, y: p.p.y, angle: p.angle });
+    setTrainOnBridge(layoutRef.current.pieces[cur.piece]?.kind === 'bridge');
+  };
 
+  const makeCurrentFromTraversal = (
+    tr: Traversal,
+    progress: number,
+  ): CurrentTraversal | null => {
+    const piece = layoutRef.current.pieces[tr.piece];
+    if (!piece) return null;
+    const next = nextStateAfter(tr.piece, tr.to, layoutRef.current.joints);
+    if (!next) return null;
+    const points = worldPath(piece, tr.from, tr.to);
+    return {
+      piece: tr.piece,
+      from: tr.from,
+      to: tr.to,
+      points,
+      length: Math.max(1, pathLength(points)),
+      progress,
+      next,
+    };
+  };
+
+  const resetToActiveRoute = () => {
+    const first = activeRoute.route[0];
+    if (!first) {
+      currentRef.current = null;
+      return;
+    }
+    const cur = makeCurrentFromTraversal(first, 0.018);
+    currentRef.current = cur;
+    if (cur) applyCurrent(cur, cur.progress);
+  };
+
+  // При смене формы или переключении стрелки в паузе показываем маршрут,
+  // соответствующий новому положению. На ходу поезд не откатываем.
+  useEffect(() => {
+    if (playing) {
+      lastRouteRef.current = activeRoute;
+      return;
+    }
+    if (!currentRef.current || lastRouteRef.current !== activeRoute) {
+      resetToActiveRoute();
+      lastRouteRef.current = activeRoute;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeRoute, playing, layout.fingerprint]);
+
+  /* ------------------------------------------------------------- анимация */
   useEffect(() => {
     if (!playing) return;
     let raf = 0;
     let last = performance.now();
     let lastRender = 0;
-    const total = Math.max(1, check.routeLength);
     const tick = (now: number) => {
       const dt = Math.min(80, now - last);
       last = now;
-      distanceRef.current =
-        (distanceRef.current + (dt / 1000) * SPEED_MM_S) % total;
-      const t = distanceRef.current / total;
-      const p = pointAlong(check.routePoints, t);
-      if (now - lastRender > 33) {
-        lastRender = now;
-        setTrain({ x: p.p.x, y: p.p.y, angle: p.angle });
+      let cur = currentRef.current;
+      if (!cur) {
+        resetToActiveRoute();
+        cur = currentRef.current;
       }
-      let changed = false;
-      for (const ev of switchEvents) {
-        if (ev.dist <= distanceRef.current) {
-          if (switchStatesRef.current.get(ev.piece) !== ev.state) {
-            switchStatesRef.current.set(ev.piece, ev.state);
-            changed = true;
+      if (cur) {
+        cur.progress += (dt / 1000) * SPEED_MM_S / cur.length;
+        while (cur.progress >= 1) {
+          const carry = cur.progress - 1;
+          const step = nextStepForState(
+            cur.next,
+            layoutRef.current.pieces,
+            layoutRef.current.joints,
+          );
+          if (!step) {
+            cur.progress = 0;
+            break;
           }
+          const piece = layoutRef.current.pieces[cur.next.piece];
+          if (!piece) break;
+          const points = worldPath(piece, step.from, step.to);
+          const nextCur: CurrentTraversal = {
+            piece: cur.next.piece,
+            from: step.from,
+            to: step.to,
+            points,
+            length: Math.max(1, pathLength(points)),
+            progress: carry,
+            next: step.next,
+          };
+          currentRef.current = nextCur;
+          cur = nextCur;
+        }
+        if (now - lastRender > 33) {
+          lastRender = now;
+          applyCurrent(cur, cur.progress);
         }
       }
-      if (changed) forceSwitchRender((n) => n + 1);
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, check, switchEvents]);
-
-  useEffect(() => {
-    if (!playing) {
-      const p = pointAlong(check.routePoints, distanceRef.current / Math.max(1, check.routeLength));
-      setTrain({ x: p.p.x, y: p.p.y, angle: p.angle });
-    }
-  }, [playing, check]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, layout.fingerprint]);
 
   useEffect(
     () => () => {
@@ -293,8 +354,6 @@ export function TrackCanvas({
   /* ------------------------------------------------------- жесты и масштаб */
   const viewRef = useRef(view);
   viewRef.current = view;
-  const layoutRef = useRef(layout);
-  layoutRef.current = layout;
 
   useEffect(() => {
     const el = svgRef.current;
@@ -467,18 +526,70 @@ export function TrackCanvas({
 
   /* ------------------------------------------------------------ разметка */
   const routePath = useMemo(() => {
-    if (!check.routePoints.length) return '';
-    return check.routePoints
+    if (!activeRoute.points.length) return '';
+    return activeRoute.points
       .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${(-p.y).toFixed(1)}`)
       .join(' ');
-  }, [check.routePoints]);
+  }, [activeRoute.points]);
 
   const joints = layout.joints;
   const showNumbers = numbers && scale > 0.28;
   const showJointNumbers = scale > 0.55;
   const px = (v: number) => v / Math.max(0.05, scale);
 
+  const underBridge = (x: number, y: number): boolean =>
+    layout.pieces.some((piece) => {
+      if (piece.kind !== 'bridge') return false;
+      const dx = x - piece.x;
+      const dy = y - piece.y;
+      const a = (-piece.heading * Math.PI) / 180;
+      const lx = dx * Math.cos(a) - dy * Math.sin(a);
+      const ly = dx * Math.sin(a) + dy * Math.cos(a);
+      return lx > 6 && lx < 1018 && Math.abs(ly) < 33;
+    });
+
+  const jointUnderBridge = (joint: (typeof joints)[number]): boolean => {
+    if (
+      layout.pieces[joint.a.piece]?.kind === 'bridge' ||
+      layout.pieces[joint.b.piece]?.kind === 'bridge'
+    ) {
+      return false;
+    }
+    return underBridge(joint.x, joint.y);
+  };
+
   const trainAngle = -train.angle;
+  const renderPiece = (piece: PieceModel) => (
+    <g
+      key={piece.id}
+      transform={`translate(${piece.x} ${-piece.y}) rotate(${-piece.heading}) scale(1,-1)`}
+      className="piece-group"
+      data-piece={piece.id}
+      data-kind={piece.kind}
+    >
+      <PieceShape
+        kind={piece.kind}
+        switchState={piece.switchState}
+        selected={selected === piece.id}
+      />
+      <HitPath kind={piece.kind} />
+    </g>
+  );
+  const trainNode = (
+    <g
+      pointerEvents="none"
+      data-train="true"
+      data-layer={trainOnBridge ? 'over-bridge' : 'under-bridge'}
+    >
+      <g
+        transform={`translate(${train.x} ${-train.y}) rotate(${trainAngle}) scale(1,-1)`}
+      >
+        <g transform="scale(1.18)">
+          <TrainShape />
+        </g>
+      </g>
+    </g>
+  );
   const scaleBar = useMemo(() => {
     const raw = view.w * 0.16;
     const steps = [100, 200, 300, 500, 1000, 2000];
@@ -563,28 +674,17 @@ export function TrackCanvas({
         />
 
         <g filter="url(#soft-shadow)">
-          {layout.pieces.map((piece) => {
-            const animState = switchStatesRef.current.get(piece.id);
-            const state = playing
-              ? animState ?? piece.switchState
-              : piece.switchState;
-            return (
-              <g
-                key={piece.id}
-                transform={`translate(${piece.x} ${-piece.y}) rotate(${-piece.heading}) scale(1,-1)`}
-                className="piece-group"
-                data-piece={piece.id}
-                data-kind={piece.kind}
-              >
-                <PieceShape
-                  kind={piece.kind}
-                  switchState={state}
-                  selected={selected === piece.id}
-                />
-                <HitPath kind={piece.kind} />
-              </g>
-            );
-          })}
+          {layout.pieces
+            .filter((piece) => piece.kind !== 'bridge')
+            .map(renderPiece)}
+        </g>
+
+        {!trainOnBridge && trainNode}
+
+        <g filter="url(#soft-shadow)">
+          {layout.pieces
+            .filter((piece) => piece.kind === 'bridge')
+            .map(renderPiece)}
         </g>
 
         {showRoute && routePath && (
@@ -601,7 +701,9 @@ export function TrackCanvas({
         )}
 
         <g pointerEvents="none">
-          {joints.map((j, i) => (
+          {joints
+            .filter((j) => !jointUnderBridge(j))
+            .map((j, i) => (
             <g key={j.id} transform={`translate(${j.x} ${-j.y})`}>
               <circle
                 r={px(showJointNumbers ? 6.5 : 5.2)}
@@ -628,7 +730,13 @@ export function TrackCanvas({
 
         {showNumbers && (
           <g pointerEvents="none">
-            {layout.pieces.map((piece) => {
+            {layout.pieces
+              .filter((piece) => {
+                if (piece.kind === 'bridge') return true;
+                const p = pieceLabelPos(piece);
+                return !underBridge(p.x, p.y);
+              })
+              .map((piece) => {
               const p = pieceLabelPos(piece);
               return (
                 <g key={piece.id} transform={`translate(${p.x} ${-p.y})`}>
@@ -655,15 +763,7 @@ export function TrackCanvas({
           </g>
         )}
 
-        <g pointerEvents="none" data-train="true">
-          <g
-            transform={`translate(${train.x} ${-train.y}) rotate(${trainAngle}) scale(1,-1)`}
-          >
-            <g transform="scale(1.18)">
-              <TrainShape />
-            </g>
-          </g>
-        </g>
+        {trainOnBridge && trainNode}
 
         <g pointerEvents="none" opacity={0.85}>
           <line
