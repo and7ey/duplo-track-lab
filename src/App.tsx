@@ -464,7 +464,10 @@ export default function App() {
             )}
             {busy && (
               <div className="busy-veil" aria-live="polite">
-                <SearchBackdrop variant={state.history.length} />
+                <SearchBackdrop
+                  inventory={state.inventory}
+                  variant={state.history.length}
+                />
                 <span className="spinner" />
                 <span>{t(lang, 'stage.busy')}</span>
               </div>

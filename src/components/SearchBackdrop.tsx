@@ -1,19 +1,43 @@
 import { useMemo } from 'react';
-import { LayoutBuilder } from '../domain/builder';
+import { LayoutBuilder, type SeqItem } from '../domain/builder';
 import { layoutBBox } from '../domain/verify';
+import type { Inventory } from '../domain/types';
 import { PieceShape } from './PieceShape';
 
 /**
  * Декоративная «тень поиска»: пока генератор перебирает варианты, в фоне
- * постепенно проявляются детали трека. Это не реальный прогресс солвера,
- * а визуальный фон под лоадером.
+ * постепенно проявляются детали правдоподобной замкнутой формы. Набор
+ * ограничен инвентарём, поэтому картинка не обещает деталей, которых нет.
+ * Это визуальная метафора, а не трассировка реального солвера.
  */
-export function SearchBackdrop({ variant = 0 }: { variant?: number }) {
+export function SearchBackdrop({
+  inventory,
+  variant = 0,
+}: {
+  inventory: Inventory;
+  variant?: number;
+}) {
   const demo = useMemo(() => {
+    const canEight = inventory.crossing >= 1 && inventory.curve >= 24;
+    const canDogbone = inventory.switch >= 2 && inventory.curve >= 20;
     const b = new LayoutBuilder();
-    return variant % 2 === 0 ? b.buildTeardrop() : b.buildFigureEight();
-  }, [variant]);
-  const box = useMemo(() => layoutBBox(demo.pieces), [demo]);
+    if (canEight && (!canDogbone || variant % 2 === 1)) {
+      return b.buildFigureEight();
+    }
+    if (canDogbone) return b.buildTeardrop();
+    if (inventory.curve >= 12) {
+      const items: SeqItem[] = Array.from({ length: 12 }, () => ({
+        kind: 'curve',
+        turn: 1,
+      }));
+      return b.buildLoop(items, []);
+    }
+    return null;
+  }, [inventory, variant]);
+
+  if (!demo) return null;
+
+  const box = layoutBBox(demo.pieces);
   const pad = 60;
   const w = Math.max(200, box.maxX - box.minX) + pad * 2;
   const h = Math.max(200, box.maxY - box.minY) + pad * 2;
