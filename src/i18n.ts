@@ -90,6 +90,11 @@ const ru: Dict = {
   'stage.pieces': 'деталей: {n}',
   'stage.warn.bridge':
     'Мост ставится на прямую секцию из 8 прямых. Добавь прямые из набора 10872.',
+  'overpass.title': 'Мост может пройти над путём',
+  'overpass.text':
+    'В наборе есть мост и достаточно кривых/прямых для путепровода. Соберём трек, где мост проходит над нижней веткой?',
+  'overpass.button': 'Собрать путепровод',
+  'overpass.short': 'Путепровод',
 
   'repeat.simple.title': 'Это тот же овал',
   'repeat.simple.text':
@@ -206,8 +211,19 @@ const ru: Dict = {
     'Получилось {n} из {target} деталей — ближайший замкнутый трек из этого набора.',
   'gen.note.left':
     'Останется в коробке: {items} — трек замкнут, лишние детали не нужны.',
+  'gen.note.remaining': 'Не поместятся в эту форму: {items}.',
   'gen.note.gap':
     'Ветки проходят близко — проверь зазор на полу.',
+  'gen.note.over':
+    'Получилось {n} из {target} — форме нужно чуть больше деталей, чтобы задействовать стрелки и мосты.',
+  'gen.note.limit':
+    'Это близко к максимуму поддерживаемых форм: остальные детали не помещаются в одну замкнутую дорогу.',
+  'gen.rec.switchLimit':
+    'С {curves} кривыми в одной замкнутой дороге помещается максимум {max}; ещё {extra} останутся в запасе.',
+  'gen.rec.switchNoRoom':
+    'Для стрелок в этой форме не хватает кривых: нужен разъезд на 16 кривых или двойная петля на 20 кривых.',
+  'gen.note.overpassNoSwitches':
+    'Путепровод использует 18 кривых, поэтому на разъезды кривых уже не остаётся.',
   'gen.rec.curves': 'Для круга нужно ещё {n}.',
   'gen.rec.bridge':
     'Для моста нужно минимум 8 прямых подряд — добавь прямые из набора 10872.',
@@ -308,6 +324,11 @@ const en: Dict = {
   'stage.pieces': 'pieces: {n}',
   'stage.warn.bridge':
     'A bridge needs a straight section of 8 straights. Add the straights from set 10872.',
+  'overpass.title': 'The bridge can cross another track',
+  'overpass.text':
+    'You have a bridge and enough curves/straights to build an overpass. Shall we make a track where the bridge crosses the lower branch?',
+  'overpass.button': 'Build overpass',
+  'overpass.short': 'Overpass',
 
   'repeat.simple.title': 'It’s the same oval',
   'repeat.simple.text':
@@ -423,7 +444,18 @@ const en: Dict = {
     'Built {n} of {target} pieces — the closest closed track from this set.',
   'gen.note.left':
     'Left in the box: {items} — the track is closed and does not need them.',
+  'gen.note.remaining': 'Do not fit into this shape: {items}.',
   'gen.note.gap': 'The branches pass close — check the gap on the floor.',
+  'gen.note.over':
+    'Built {n} of {target} — this shape needs a few extra pieces to use the switches and bridges.',
+  'gen.note.limit':
+    'This is close to the maximum for the supported shapes: the rest of the pieces do not fit into one closed loop.',
+  'gen.rec.switchLimit':
+    'With {curves} curves, one closed loop can hold at most {max}; another {extra} will stay unused.',
+  'gen.rec.switchNoRoom':
+    'There are not enough curves for switches in this shape: a passing loop needs 16 curves, a double loop needs 20.',
+  'gen.note.overpassNoSwitches':
+    'The overpass uses 18 curves, so there are no curves left for switch passing loops.',
   'gen.rec.curves': 'A closed loop needs {n} more.',
   'gen.rec.bridge':
     'A bridge needs at least 8 straights in a row — add the straights from set 10872.',

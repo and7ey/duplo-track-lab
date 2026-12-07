@@ -12,7 +12,9 @@ interface InventoryPanelProps {
   hasLayout: boolean;
   target: number;
   recommendation: string | null;
-  onInventory: (next: Inventory) => void;
+  onInventory: (
+    next: Inventory | ((prev: Inventory) => Inventory),
+  ) => void;
   onFraction: (f: number) => void;
   onGenerate: () => void;
   onScrollToCanvas: () => void;
@@ -63,11 +65,10 @@ export function InventoryPanel({
   ];
 
   const update = (key: keyof Inventory, delta: number) => {
-    const next = {
-      ...inventory,
-      [key]: Math.max(0, Math.min(99, inventory[key] + delta)),
-    };
-    onInventory(next);
+    onInventory((prev) => ({
+      ...prev,
+      [key]: Math.max(0, Math.min(99, prev[key] + delta)),
+    }));
   };
 
   const generateLabel = busy

@@ -98,6 +98,7 @@ export default function App() {
   const runGenerate = (
     inventory: Inventory = state.inventory,
     fraction: number = state.fraction,
+    preferOverpass = false,
   ) => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -117,6 +118,7 @@ export default function App() {
           seen: historyFingerprints(state.history),
           seenSimpleOval: hasSimpleOval(state.history),
           lang,
+          preferOverpass,
         });
         if (result.ok) {
           const record = newRecord(inventory, fraction, result.layout);
@@ -166,8 +168,14 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const updateInventory = (next: Inventory) => {
-    setState((s) => ({ ...s, inventory: next }));
+  const updateInventory = (
+    next: Inventory | ((prev: Inventory) => Inventory),
+  ) => {
+    setState((s) => ({
+      ...s,
+      inventory:
+        typeof next === 'function' ? next(s.inventory) : next,
+    }));
     setNote(null);
     setError(null);
     setRepeat(null);
@@ -264,6 +272,15 @@ export default function App() {
 
   const switchCount = layout?.counts.switch ?? 0;
   const totalLength = layout ? totalLengthMm(layout.pieces) : 0;
+  const canBuildOverpass =
+    state.inventory.curve >= 18 &&
+    state.inventory.straight >= 8 &&
+    state.inventory.bridge >= 1;
+  const showOverpassOffer =
+    canBuildOverpass &&
+    !!layout &&
+    (layout.overpasses ?? 0) === 0 &&
+    !busy;
 
   return (
     <div className="app">
@@ -383,6 +400,18 @@ export default function App() {
                     ↻ {t(lang, 'stage.another')}
                   </button>
                 )}
+                {showOverpassOffer && (
+                  <button
+                    type="button"
+                    className="reroll-btn overpass-btn"
+                    onClick={() =>
+                      runGenerate(state.inventory, state.fraction, true)
+                    }
+                    disabled={busy}
+                  >
+                    ↗ {t(lang, 'overpass.short')}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -472,6 +501,24 @@ export default function App() {
           )}
 
           {note && <div className="callout soft-callout">{note}</div>}
+
+          {showOverpassOffer && (
+            <div className="callout overpass-callout">
+              <div>
+                <strong>{t(lang, 'overpass.title')}</strong>
+                <p>{t(lang, 'overpass.text')}</p>
+              </div>
+              <button
+                type="button"
+                className="mini-btn primary"
+                onClick={() =>
+                  runGenerate(state.inventory, state.fraction, true)
+                }
+              >
+                {t(lang, 'overpass.button')}
+              </button>
+            </div>
+          )}
 
           {repeat && (
             <div className="callout repeat-callout">

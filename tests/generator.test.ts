@@ -235,6 +235,47 @@ describe('generator', () => {
     expect(result.check.ok).toBe(true);
   });
 
+  it('uses four switches when 20 curves allow two passing loops', () => {
+    const result = generateLayout({
+      inventory: inv({
+        curve: 20,
+        straight: 20,
+        switch: 20,
+        bridge: 4,
+      }),
+      fraction: 1,
+      seed: 31,
+      attempts: 700,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.counts.switch).toBe(4);
+    expect(result.check.ok).toBe(true);
+  });
+
+  it('can force an overpass for a large bridge collection', () => {
+    const result = generateLayout({
+      inventory: inv({
+        curve: 20,
+        straight: 20,
+        switch: 20,
+        bridge: 4,
+      }),
+      fraction: 1,
+      preferOverpass: true,
+      seed: 32,
+      attempts: 700,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.counts.bridge).toBeGreaterThanOrEqual(1);
+    expect(
+      countBridgeOverpasses(result.layout.pieces, result.layout.joints),
+    ).toBeGreaterThanOrEqual(1);
+    expect(result.layout.nameKey).toBe('overpass');
+    expect(result.check.ok).toBe(true);
+  });
+
   it('reports missing curves for a 10882-only box', () => {
     const result = generateLayout({
       inventory: inv({ curve: 10, straight: 1, switch: 2, level: 1 }),

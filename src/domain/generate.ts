@@ -41,6 +41,8 @@ export interface GenerateOptions {
   /** Был ли уже простой овал 12 кривых + 2 прямые. */
   seenSimpleOval?: boolean;
   lang?: Lang;
+  /** Собрать именно путепровод, если он помещается. */
+  preferOverpass?: boolean;
   seed?: number;
   attempts?: number;
 }
@@ -273,7 +275,13 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   // Половина может содержать больше прямых, чем поместится в итоговый трек:
   // разъезд заменяет длинный прямой участок и «съедает» его.
   const maxHalfStraights = Math.min(18, inv.straight + inv.level);
-  const maxLenses = Math.min(2, Math.floor(inv.switch / 2));
+  // Каждый разъезд добавляет 4 кривые к базовым 12, поэтому число разъездов
+  // ограничено и запасом кривых: 12 + 4·(пары + разъезды).
+  const maxLenses = Math.min(
+    4,
+    Math.floor(inv.switch / 2),
+    maxPairs,
+  );
 
   const candidates: Candidate[] = [];
   let tries = 0;
@@ -287,7 +295,11 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     // Кривые: 12 + 4p. Тянемся к цели, но иногда пробуем соседние варианты.
     let pairs = 0;
     if (maxPairs > 0) {
-      const wanted = clamp(Math.round((target - 12) / 8), 0, maxPairs);
+      let wanted = clamp(Math.round((target - 12) / 8), 0, maxPairs);
+      // Если есть стрелки, иногда оставляем кривые для разъездов.
+      if (maxLenses > 0 && rng() < 0.45) {
+        wanted = randInt(rng, 0, Math.min(1, maxPairs));
+      }
       pairs = clamp(wanted + randInt(rng, -1, 1), 0, maxPairs);
     }
     const baseCurves = 12 + 4 * pairs;
@@ -296,7 +308,10 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     // в цель по количеству, планируем на 4 прямых больше.
     const bridgeGuess =
       inv.bridge > 0 && inv.straight + inv.level >= 8 && rng() < 0.7 ? 1 : 0;
-    const switchGuess = maxLenses > 0 && rng() < 0.65 ? 2 : 0;
+    const switchGuess =
+      maxLenses > 0 && rng() < 0.7
+        ? 2 * randInt(rng, 1, Math.min(maxLenses, 2))
+        : 0;
     const wantedHalf =
       (target - baseCurves - switchGuess) / 2 + bridgeGuess * 2;
     let halfStraights = clamp(
@@ -336,7 +351,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       if (usable.length) {
         const wanted = Math.min(
           maxLenses,
-          rng() < 0.24 ? 2 : 1,
+          rng() < 0.55 ? maxLenses : randInt(rng, 1, maxLenses),
         );
         const shuffled = [...usable].sort(() => rng() - 0.5);
         for (let li = 0; li < wanted; li++) {
@@ -398,11 +413,15 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     let score = Math.abs(total - target) * 6;
     if (total < target) score += (target - total) * 1.5;
     if (counts.switch === 0 && inv.switch >= 2) score += 3;
-    if (counts.switch > 0) score -= 1.5;
+    // Пользователь принёс стрелки — используем их по возможности больше.
+    score -= counts.switch * 8;
     if (counts.bridge > 0) score -= 3;
     else if (inv.bridge > 0) score += 1;
     // Мост над другим путём — то, ради чего мост и добавляли.
     score -= overpasses * 6;
+    if (options.preferOverpass) {
+      score += overpasses > 0 ? -1000 : 1000;
+    }
     score += Math.max(0, aspect - 2.6) * 6;
     if (Math.min(w, h) < 480) score += (480 - Math.min(w, h)) * 0.02;
     // Немного поощряем использование переездов, если они есть.
@@ -575,6 +594,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     fingerprint: chosen.fingerprint,
     name: layoutName(lang, chosen.nameKey, ''),
     nameKey: chosen.nameKey,
+    overpasses: chosen.overpasses,
     lapsToCover: chosenCheck.lapsToCover,
     startEntry: chosen.startEntry,
   };
@@ -585,23 +605,48 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   const unusedCurves = inv.curve - chosen.counts.curve;
   const unusedSwitches = inv.switch - chosen.counts.switch;
   const unusedBridges = inv.bridge - chosen.counts.bridge;
+  const unusedBits: string[] = [];
+  if (unusedCurves > 0) {
+    unusedBits.push(countUnit(lang, unusedCurves, 'curve'));
+  }
+  if (unusedStraights > 0) {
+    unusedBits.push(countUnit(lang, unusedStraights, 'straight'));
+  }
+  if (unusedSwitches > 0) {
+    unusedBits.push(countUnit(lang, unusedSwitches, 'switch'));
+  }
+  if (unusedBridges > 0) {
+    unusedBits.push(countUnit(lang, unusedBridges, 'bridge'));
+  }
   if (chosen.total > target) {
-    note = t(lang, 'gen.note.min', { n: chosen.total });
+    note =
+      target < 12
+        ? t(lang, 'gen.note.min', { n: chosen.total })
+        : t(lang, 'gen.note.over', {
+            n: chosen.total,
+            target,
+          });
   } else if (chosen.total < target) {
     note = t(lang, 'gen.note.closest', {
       n: chosen.total,
       target,
     });
+    if (target - chosen.total > 6) {
+      note += ' ' + t(lang, 'gen.note.limit');
+      if (options.fraction >= 1 && unusedBits.length) {
+        note +=
+          ' ' + t(lang, 'gen.note.remaining', { items: unusedBits.join(', ') });
+      }
+    }
   } else if (
     unusedStraights + unusedCurves + unusedSwitches + unusedBridges > 0 &&
     options.fraction >= 1
   ) {
-    const bits: string[] = [];
-    if (unusedCurves > 0) bits.push(countUnit(lang, unusedCurves, 'curve'));
-    if (unusedStraights > 0) bits.push(countUnit(lang, unusedStraights, 'straight'));
-    if (unusedSwitches > 0) bits.push(countUnit(lang, unusedSwitches, 'switch'));
-    if (unusedBridges > 0) bits.push(countUnit(lang, unusedBridges, 'bridge'));
-    note = t(lang, 'gen.note.left', { items: bits.join(', ') });
+    note = t(lang, 'gen.note.left', { items: unusedBits.join(', ') });
+  }
+
+  if (chosen.overpasses > 0 && chosen.counts.switch === 0 && inv.switch > 0) {
+    note = (note ? note + ' ' : '') + t(lang, 'gen.note.overpassNoSwitches');
   }
 
   const clearance = minimumClearance(chosen.build.pieces, chosen.build.joints);
@@ -650,6 +695,22 @@ export function recommendation(
   }
   if (inv.bridge > 0 && inv.straight + inv.level < 8) {
     return t(lang, 'gen.rec.bridge');
+  }
+  const maxSwitchPairs = Math.min(
+    Math.floor((inv.curve - 12) / 4),
+    Math.floor(inv.switch / 2),
+    4,
+  );
+  const maxSwitches = maxSwitchPairs * 2;
+  if (inv.switch >= 2 && maxSwitches === 0) {
+    return t(lang, 'gen.rec.switchNoRoom');
+  }
+  if (maxSwitches >= 2 && inv.switch > maxSwitches) {
+    return t(lang, 'gen.rec.switchLimit', {
+      curves: inv.curve,
+      max: countUnit(lang, maxSwitches, 'switch'),
+      extra: countUnit(lang, inv.switch - maxSwitches, 'switch'),
+    });
   }
   if (inv.switch >= 2 && inv.straight + inv.level < 4 && inv.curve < 20) {
     return t(lang, 'gen.rec.switches');
