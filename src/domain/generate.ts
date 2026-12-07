@@ -897,7 +897,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     const matched = solveMatching(
       inv,
       options.seed ?? 1,
-      options.matchingTimeBudgetMs ?? 3000,
+      options.matchingTimeBudgetMs ?? 5000,
     );
     if (matched) {
       const fp = layoutFingerprint(matched.pieces);
@@ -1075,6 +1075,17 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       ) <= 20
     ) {
       return cur.solver ? cur : best;
+    }
+    // Общий matching предпочитаем фиксированной порт-графовой сети.
+    if (
+      switchTarget >= 2 &&
+      best.matching !== cur.matching &&
+      (best.matching || cur.matching)
+    ) {
+      const diff = Math.abs(
+        Math.abs(best.total - target) - Math.abs(cur.total - target),
+      );
+      if (diff <= 20) return cur.matching ? cur : best;
     }
     // Порт-графовую сеть предпочитаем rewrite-многоугольнику, если
     // она не проигрывает по количеству больше чем на 20 деталей.
