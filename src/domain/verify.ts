@@ -23,8 +23,6 @@ export interface LayoutCheck {
   ok: boolean;
   reasons: string[];
   bbox: BBox;
-  /** Минимальное расстояние между несоединёнными участками, мм. */
-  clearance: number;
   /** Сколько кругов нужно, чтобы проехать по всем деталям. */
   lapsToCover: number;
   route: Traversal[];
@@ -152,12 +150,13 @@ export function hasCollisions(
   limit = CLEARANCE_LIMIT,
 ): boolean {
   const lines = pieces.map(centerlines);
+  const hasWidePiece = pieces.some((p) => p.kind === 'level');
   const boxes = lines.map((paths) => {
     const all = paths.flat();
     const b = pointsBBox(all);
     // У переезда широкая площадка: держим больший запас для всех bbox,
     // чтобы не отсечь потенциально конфликтующую пару.
-    const pad = Math.max(limit, 100);
+    const pad = hasWidePiece ? 100 : limit;
     return {
       minX: b.minX - pad,
       minY: b.minY - pad,
@@ -347,11 +346,8 @@ export function checkLayout(
     }
   }
 
-  const clearance = minimumClearance(pieces, joints);
   if (hasCollisions(pieces, joints)) {
-    reasons.push(
-      `Рельсы слишком близко друг к другу: ${clearance.toFixed(1)} мм`,
-    );
+    reasons.push('Рельсы слишком близко друг к другу');
   }
 
   const scc = stronglyConnected(start, pieces, joints);
@@ -428,7 +424,6 @@ export function checkLayout(
     ok: reasons.length === 0,
     reasons,
     bbox: layoutBBox(pieces),
-    clearance,
     lapsToCover: Math.max(1, laps),
     route,
     routePoints,

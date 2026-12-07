@@ -134,7 +134,9 @@ export function InventoryPanel({
             <p className="eyebrow">Шаг 2</p>
             <h3>Сколько деталей взять?</h3>
           </div>
-          <span className="target-badge">≈ {target} шт.</span>
+          <span className="target-badge">
+            {target < 12 ? 'мин. 12 шт.' : `≈ ${target} шт.`}
+          </span>
         </div>
         <input
           className="fraction-range"
@@ -159,8 +161,9 @@ export function InventoryPanel({
           ))}
         </div>
         <p className="field-note">
-          Возьмём примерно {target} из {total} деталей. Если ровно не получится —
-          покажем ближайший замкнутый трек.
+          {target < 12
+            ? `Замкнутый трек начинается с 12 деталей, поэтому соберём минимум, а не ${target}.`
+            : `Возьмём примерно ${target} из ${total} деталей. Если ровно не получится — покажем ближайший замкнутый трек.`}
         </p>
       </div>
 

@@ -440,7 +440,9 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     inv.straight + inv.level - chosen.counts.straight - chosen.counts.level;
   const unusedCurves = inv.curve - chosen.counts.curve;
   const unusedSwitches = inv.switch - chosen.counts.switch;
-  if (chosen.total < target) {
+  if (chosen.total > target) {
+    note = `Замкнутый трек начинается с 12 деталей — используем ${chosen.total}.`;
+  } else if (chosen.total < target) {
     note = `Получилось ${chosen.total} из ${target} деталей — ближайший замкнутый трек из этого набора.`;
   } else if (
     unusedStraights + unusedCurves + unusedSwitches > 0 &&
