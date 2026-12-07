@@ -11,11 +11,13 @@
 flowchart LR
   U[Пользователь] --> UI[React UI<br/>App.tsx]
   UI --> INV[Инвентарь + доля]
-  INV --> GEN[generate.ts]
+  INV --> CL[searchClient.ts]
+  CL --> WRK[search.worker.ts<br/>Web Worker]
+  WRK --> GEN[generate.ts]
   GEN --> BLD[builder.ts<br/>сборка поз]
   BLD --> VER[verify.ts<br/>стыки, зазоры, достижимость]
   VER --> GEN
-  GEN --> UI
+  WRK -. progress .-> UI
   UI --> CAN[TrackCanvas.tsx<br/>SVG, жесты, анимация]
   UI --> LS[(localStorage)]
   UI --> HIS[HistoryModal]
