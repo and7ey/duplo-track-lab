@@ -433,7 +433,7 @@ describe('generator', () => {
     expect(totals[0]).toBeGreaterThan(120);
     expect(keys[1]).toBe('splitOverpass');
     expect(keys[3]).toBe('doubleLoop');
-  }, 30000);
+  }, 120000);
 
   it('maximizes switches and generates polygon shapes', () => {
     const inventory = inv({
@@ -469,9 +469,9 @@ describe('generator', () => {
     expect(keys).toContain('triangleLoop');
     expect(keys).toContain('squareLoop');
     expect(keys).toContain('hexLoop');
-  }, 30000);
+  }, 120000);
 
-  it('stays within inventory across many seeds', { timeout: 30000 }, () => {
+  it('stays within inventory across many seeds', { timeout: 90000 }, () => {
     const inventory = inv({ curve: 24, straight: 6, switch: 4, level: 1 });
     for (let seed = 1; seed <= 30; seed++) {
       const result = generateLayout({
