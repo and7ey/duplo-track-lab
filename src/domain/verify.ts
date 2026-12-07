@@ -75,7 +75,7 @@ export function layoutBBox(pieces: PieceModel[]): BBox {
       pMaxX = Math.max(pMaxX, p.x);
       pMaxY = Math.max(pMaxY, p.y);
     };
-    for (const path of localPaths(piece.kind)) {
+    for (const path of localPaths(piece.kind, piece.bridgeSpan)) {
       for (const p of path.points) add(toWorld(piece, p));
     }
     for (const port of Object.values(piece.ports)) add(port);
@@ -84,7 +84,9 @@ export function layoutBBox(pieces: PieceModel[]): BBox {
       piece.kind === 'level'
         ? 88
         : piece.kind === 'bridge'
-          ? 54
+          ? piece.bridgeSpan
+            ? 70
+            : 54
           : MM.trackWidth / 2 + 10;
     if (Number.isFinite(pMinX)) {
       minX = Math.min(minX, pMinX - pad);
@@ -229,17 +231,27 @@ export function isBridgeOverpass(
   const a = bridge.ports.a;
   const b = bridge.ports.b;
   if (!a || !b) return false;
-  const otherPaths = localPaths(other.kind).map((path) =>
+  const otherPaths = localPaths(other.kind, other.bridgeSpan).map((path) =>
     path.points.map((p) => toWorld(other, p)),
   );
+  const span = bridge.bridgeSpan ?? 0;
+  const length = distance(a, b);
+  // У обычного моста безопасна средняя арочная часть; у раздвинутого —
+  // весь поднятый участок между половинами.
+  const safeStart =
+    span > 0 ? MM.bridgeHalf / length : 0.36;
+  const safeEnd =
+    span > 0
+      ? (MM.bridgeHalf + MM.straight * span) / length
+      : 0.64;
   let crossed = false;
   for (const points of otherPaths) {
     for (let i = 1; i < points.length; i++) {
       const hit = segmentIntersection(a, b, points[i - 1], points[i]);
       if (
         hit &&
-        hit.t >= 0.36 &&
-        hit.t <= 0.64 &&
+        hit.t >= safeStart &&
+        hit.t <= safeEnd &&
         lineAngleDiff(a, b, points[i - 1], points[i]) >= 60
       ) {
         crossed = true;
@@ -252,7 +264,7 @@ export function isBridgeOverpass(
       const close = closestOnSegment(p, a, b);
       if (
         close.distance < CLEARANCE_LIMIT &&
-        (close.t < 0.34 || close.t > 0.66)
+        (close.t < safeStart - 0.02 || close.t > safeEnd + 0.02)
       ) {
         return false;
       }
@@ -332,7 +344,7 @@ export function hasCollisions(
 
 /** Осевые линии детали (у стрелки — обе ветки). */
 function centerlines(piece: PieceModel): Vec[][] {
-  return localPaths(piece.kind).map((path) =>
+  return localPaths(piece.kind, piece.bridgeSpan).map((path) =>
     path.points.map((p) => toWorld(piece, p)),
   );
 }
@@ -444,7 +456,7 @@ export function routeForSwitchStates(
   for (const tr of route) {
     const piece = pieces[tr.piece];
     if (!piece) continue;
-    const path = localPaths(piece.kind).find(
+    const path = localPaths(piece.kind, piece.bridgeSpan).find(
       (p) => p.from === tr.from && p.to === tr.to,
     );
     if (!path) continue;
@@ -638,7 +650,7 @@ export function checkLayout(
   const routePoints: Vec[] = [];
   for (const tr of route) {
     const piece = pieces[tr.piece];
-    const path = localPaths(piece.kind).find(
+    const path = localPaths(piece.kind, piece.bridgeSpan).find(
       (p) => p.from === tr.from && p.to === tr.to,
     );
     if (!path) continue;
@@ -683,6 +695,7 @@ export function layoutFingerprint(pieces: PieceModel[]): string {
       const h = normDeg(p.heading - origin.heading);
       return [
         p.kind,
+        p.bridgeSpan ?? 0,
         Math.round(x),
         Math.round(rel.y),
         Math.round((mirror ? normDeg(-h) : h) / 5) * 5,

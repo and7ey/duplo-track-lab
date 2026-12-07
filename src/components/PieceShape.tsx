@@ -1,4 +1,4 @@
-import { MM, type PartKind, type Vec } from '../domain/geometry';
+import { MM, bridgeLength, type PartKind, type Vec } from '../domain/geometry';
 
 const COLORS = {
   bed: '#c9ced7',
@@ -327,8 +327,8 @@ function CrossingShape() {
   );
 }
 
-function BridgeShape() {
-  const L = MM.bridgeLength;
+function BridgeShape({ span = 0 }: { span?: number }) {
+  const L = bridgeLength(span);
   const ties = [];
   for (let x = 20; x < L; x += 32) {
     ties.push(
@@ -346,6 +346,15 @@ function BridgeShape() {
   }
   const trusses = [];
   for (let x = 12; x < L - 12; x += 64) {
+    // У раздвинутого моста фермы остаются только на половинах, а между
+    // ними идёт обычный поднятый путь на опорах.
+    if (
+      span > 0 &&
+      x + 64 > MM.bridgeHalf - 24 &&
+      x < L - MM.bridgeHalf + 24
+    ) {
+      continue;
+    }
     trusses.push(
       <g key={x}>
         <path
@@ -365,7 +374,25 @@ function BridgeShape() {
       </g>,
     );
   }
-  const sections = [320, 512, 704];
+  const sections: number[] = [];
+  if (span > 0) {
+    // Половины моста и стыки прямых на поднятом участке.
+    sections.push(MM.bridgeHalf, L - MM.bridgeHalf);
+    for (let k = 1; k < span; k++) {
+      sections.push(MM.bridgeHalf + MM.straight * k);
+    }
+  } else {
+    sections.push(320, 512, 704);
+  }
+  const redBits = span > 0
+    ? [330, 480, L - 544, L - 330]
+    : [330, 480, 544, 694];
+  const supports: number[] = [];
+  if (span > 0) {
+    for (let x = MM.bridgeHalf + 64; x < L - MM.bridgeHalf; x += 128) {
+      supports.push(x);
+    }
+  }
   return (
     <>
       <rect
@@ -389,6 +416,30 @@ function BridgeShape() {
       <rect x={-8} y={-48} width={L + 16} height={12} rx={4} fill={COLORS.bridgeBeam} />
       <rect x={-8} y={36} width={L + 16} height={12} rx={4} fill={COLORS.bridgeBeam} />
       {trusses}
+      {span > 0 && (
+        <rect
+          x={MM.bridgeHalf + 4}
+          y={-39}
+          width={L - MM.bridgeHalf * 2 - 8}
+          height={78}
+          rx={8}
+          fill={COLORS.bridgeDeck}
+          opacity={0.72}
+        />
+      )}
+      {span > 0 &&
+        [MM.bridgeHalf, L - MM.bridgeHalf].map((x) => (
+          <line
+            key={`seam${x}`}
+            x1={x}
+            y1={-46}
+            x2={x}
+            y2={46}
+            stroke={COLORS.bridgeBeam}
+            strokeWidth={5}
+            opacity={0.9}
+          />
+        ))}
       {sections.map((x) => (
         <line
           key={`s${x}`}
@@ -401,7 +452,7 @@ function BridgeShape() {
           opacity={0.7}
         />
       ))}
-      {[330, 480, 544, 694].map((x) => (
+      {redBits.map((x) => (
         <g key={`r${x}`}>
           <rect
             x={x}
@@ -421,6 +472,30 @@ function BridgeShape() {
             fill={COLORS.bridgeRed}
             opacity={0.9}
           />
+        </g>
+      ))}
+      {supports.map((x) => (
+        <g key={`p${x}`}>
+          <rect
+            x={x - 10}
+            y={-62}
+            width={20}
+            height={14}
+            rx={3}
+            fill={COLORS.bridgeRed}
+            opacity={0.95}
+          />
+          <rect
+            x={x - 10}
+            y={48}
+            width={20}
+            height={14}
+            rx={3}
+            fill={COLORS.bridgeRed}
+            opacity={0.95}
+          />
+          <rect x={x - 4} y={-52} width={8} height={10} fill="#8f2f22" opacity={0.85} />
+          <rect x={x - 4} y={42} width={8} height={10} fill="#8f2f22" opacity={0.85} />
         </g>
       ))}
       {ties}
@@ -569,6 +644,7 @@ function SwitchShape({ state }: { state: 0 | 1 }) {
 export interface PieceShapeProps {
   kind: PartKind;
   switchState?: 0 | 1;
+  bridgeSpan?: number;
   selected?: boolean;
 }
 
@@ -576,7 +652,12 @@ export interface PieceShapeProps {
  * Локальная отрисовка детали. Координаты — «математические» (y вверх),
  * родительская группа обязана содержать scale(1,−1).
  */
-export function PieceShape({ kind, switchState = 0, selected }: PieceShapeProps) {
+export function PieceShape({
+  kind,
+  switchState = 0,
+  bridgeSpan = 0,
+  selected,
+}: PieceShapeProps) {
   return (
     <g>
       {selected && (
@@ -618,7 +699,7 @@ export function PieceShape({ kind, switchState = 0, selected }: PieceShapeProps)
               d={
                 kind === 'curve'
                   ? polyline(arcPoints(0, MM.curveRadius, MM.curveRadius, -90, -60))
-                  : `M 0 0 L ${kind === 'bridge' ? MM.bridgeLength : MM.straight} 0`
+                  : `M 0 0 L ${kind === 'bridge' ? bridgeLength(bridgeSpan) : MM.straight} 0`
               }
               fill="none"
               stroke="#f2b705"
@@ -634,13 +715,19 @@ export function PieceShape({ kind, switchState = 0, selected }: PieceShapeProps)
       {kind === 'curve' && <CurveShape />}
       {kind === 'switch' && <SwitchShape state={switchState} />}
       {kind === 'crossing' && <CrossingShape />}
-      {kind === 'bridge' && <BridgeShape />}
+      {kind === 'bridge' && <BridgeShape span={bridgeSpan} />}
     </g>
   );
 }
 
 /** Невидимая широкая линия для попадания пальцем по детали. */
-export function HitPath({ kind }: { kind: PartKind }) {
+export function HitPath({
+  kind,
+  bridgeSpan = 0,
+}: {
+  kind: PartKind;
+  bridgeSpan?: number;
+}) {
   if (kind === 'switch') {
     return (
       <g fill="none" stroke="transparent" strokeWidth={64} pointerEvents="stroke">
@@ -669,7 +756,7 @@ export function HitPath({ kind }: { kind: PartKind }) {
       d={
         kind === 'curve'
           ? polyline(arcPoints(0, MM.curveRadius, MM.curveRadius, -90, -60))
-          : `M 0 0 L ${kind === 'bridge' ? MM.bridgeLength : MM.straight} 0`
+          : `M 0 0 L ${kind === 'bridge' ? bridgeLength(bridgeSpan) : MM.straight} 0`
       }
       fill="none"
       stroke="transparent"

@@ -294,7 +294,7 @@ describe('generator', () => {
     expect(
       countBridgeOverpasses(result.layout.pieces, result.layout.joints),
     ).toBeGreaterThanOrEqual(1);
-    expect(result.layout.nameKey).toBe('overpass');
+    expect(['overpass', 'splitOverpass']).toContain(result.layout.nameKey);
     expect(result.check.ok).toBe(true);
   });
 
@@ -323,7 +323,8 @@ describe('generator', () => {
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.layout.nameKey).toBe('overpass');
+    expect(result.layout.nameKey).toBe('splitOverpass');
+    expect(result.layout.bridgeSpan).toBeGreaterThan(0);
     expect(
       countBridgeOverpasses(result.layout.pieces, result.layout.joints),
     ).toBeGreaterThanOrEqual(1);
@@ -340,7 +341,7 @@ describe('generator', () => {
         bridge: 4,
       }),
       fraction: 1,
-      nameKeyCounts: { overpass: 3 },
+      nameKeyCounts: { overpass: 3, splitOverpass: 3 },
       seed: 52,
       attempts: 600,
     });
@@ -348,6 +349,25 @@ describe('generator', () => {
     if (!result.ok) return;
     expect(result.layout.nameKey).toBe('figureEight');
     expect(result.layout.counts.crossing).toBe(1);
+    expect(result.check.ok).toBe(true);
+  });
+
+  it('splits the bridge into two halves with extra straights', () => {
+    const result = generateLayout({
+      inventory: inv({ curve: 18, straight: 20, bridge: 1 }),
+      fraction: 1,
+      seed: 53,
+      attempts: 700,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.nameKey).toBe('splitOverpass');
+    expect(result.layout.bridgeSpan).toBeGreaterThan(0);
+    expect(result.layout.counts.straight).toBe(20);
+    expect(result.layout.counts.bridge).toBe(1);
+    expect(
+      countBridgeOverpasses(result.layout.pieces, result.layout.joints),
+    ).toBeGreaterThanOrEqual(1);
     expect(result.check.ok).toBe(true);
   });
 

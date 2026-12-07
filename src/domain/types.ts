@@ -10,6 +10,8 @@ export interface PieceModel {
   ports: Record<string, Pose>;
   /** Положение рычага стрелки: 0 — левое плечо, 1 — правое. */
   switchState: 0 | 1;
+  /** Сколько прямых 128 мм вставлено между половинами моста. */
+  bridgeSpan?: number;
 }
 
 export interface PortRef {
@@ -47,6 +49,7 @@ export type LayoutNameKey =
   | 'bridgeLoop'
   | 'bridgePassingLoop'
   | 'overpass'
+  | 'splitOverpass'
   | 'figureEight'
   | 'crossingLoop'
   | 'clover'
@@ -77,6 +80,8 @@ export interface LayoutModel {
   overpasses?: number;
   /** Натяг на стыках для классических форм (например, восьмёрки), мм. */
   flexMm?: number;
+  /** Сколько прямых вставлено между половинами раздвинутого моста. */
+  bridgeSpan?: number;
   /** Сколько кругов нужно, чтобы поезд проехал все детали. */
   lapsToCover: number;
   /** С какого порта начинается маршрут (у двойной петли — со стебля). */

@@ -108,6 +108,8 @@ const ru: Dict = {
     'Сейчас выбрана левая ветка. Нажми на стрелку, чтобы переключить.',
   'sel.switch.right':
     'Сейчас выбрана правая ветка. Нажми на стрелку, чтобы переключить.',
+  'sel.bridgeSpan':
+    'Между половинами вставлено прямых: {n}. Они считаются в общем количестве.',
   'sel.clear': 'Снять выделение',
 
   'switch.notice': 'Стрелка {n}: {branch} ветка',
@@ -227,6 +229,8 @@ const ru: Dict = {
     'Для стрелок в этой форме не хватает кривых: нужен разъезд на 16 кривых или двойная петля на 20 кривых.',
   'gen.note.overpassNoSwitches':
     'Путепровод использует 18 кривых, поэтому на разъезды кривых уже не остаётся.',
+  'gen.note.splitBridge':
+    'Мост разделён на две половины, между ними {straights} на опорах.',
   'gen.note.flex':
     'Форма собирается с небольшим натягом ~{mm} мм на стыках — это нормально для пересечения 6376.',
   'gen.rec.curves': 'Для круга нужно ещё {n}.',
@@ -247,6 +251,7 @@ const ru: Dict = {
   'names.bridgeLoop': 'Мостовая петля',
   'names.bridgePassingLoop': 'Мост и разъезд',
   'names.overpass': 'Мост через путь',
+  'names.splitOverpass': 'Раздвинутый мост',
   'names.figureEight': 'Восьмёрка',
   'names.crossingLoop': 'Петля с пересечением',
   'names.clover': 'Тройная петля',
@@ -351,6 +356,8 @@ const en: Dict = {
     'The left branch is selected. Tap the switch to change it.',
   'sel.switch.right':
     'The right branch is selected. Tap the switch to change it.',
+  'sel.bridgeSpan':
+    'Straights between the halves: {n}. They are included in the piece count.',
   'sel.clear': 'Clear selection',
 
   'switch.notice': 'Switch {n}: {branch} branch',
@@ -468,6 +475,8 @@ const en: Dict = {
     'There are not enough curves for switches in this shape: a passing loop needs 16 curves, a double loop needs 20.',
   'gen.note.overpassNoSwitches':
     'The overpass uses 18 curves, so there are no curves left for switch passing loops.',
+  'gen.note.splitBridge':
+    'The bridge is split into two halves with {straights} on supports between them.',
   'gen.note.flex':
     'This shape is assembled with a small ~{mm} mm stretch at the joints — normal for crossing 6376.',
   'gen.rec.curves': 'A closed loop needs {n} more.',
@@ -488,6 +497,7 @@ const en: Dict = {
   'names.bridgeLoop': 'Bridge loop',
   'names.bridgePassingLoop': 'Bridge & passing loop',
   'names.overpass': 'Bridge overpass',
+  'names.splitOverpass': 'Split bridge overpass',
   'names.figureEight': 'Figure eight',
   'names.crossingLoop': 'Crossing loop',
   'names.clover': 'Triple loop',

@@ -192,6 +192,7 @@ interface Candidate {
   overpasses: number;
   startEntry: 'a' | 'stem';
   flexMm?: number;
+  bridgeSpan?: number;
 }
 
 function totalOf(counts: Counts): number {
@@ -463,63 +464,76 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   // Мост через другой путь: две боковые петли, нижняя прямая и мост по центру.
   // Базовая форма — 18 кривых + 8 прямых + мост (30 деталей); каждая
   // дополнительная пара прямых на боковых петлях добавляет 4 детали.
-  if (inv.curve >= 18 && inv.straight >= 8 && inv.bridge >= 1) {
-    const maxA = Math.min(4, Math.floor((inv.straight - 8) / 4));
+  // Мост можно разделить на две половины и вставить между ними N прямых
+  // на опорах: тогда нижняя ветка проходит под серединой настила.
+  if (inv.curve >= 18 && inv.straight + inv.level >= 8 && inv.bridge >= 1) {
+    const maxA = Math.min(4, Math.floor((inv.straight + inv.level - 8) / 4));
     for (let a = 0; a <= maxA; a++) {
-      tries++;
-      try {
-        const items: SeqItem[] = [{ kind: 'bridge' }];
-        for (let i = 0; i < a; i++) items.push({ kind: 'straight' });
-        for (let i = 0; i < 6; i++) items.push({ kind: 'curve', turn: 1 });
-        for (let i = 0; i < 2 + a; i++) items.push({ kind: 'straight' });
-        for (let i = 0; i < 3; i++) items.push({ kind: 'curve', turn: 1 });
-        for (let i = 0; i < 4; i++) items.push({ kind: 'straight' });
-        for (let i = 0; i < 3; i++) items.push({ kind: 'curve', turn: -1 });
-        for (let i = 0; i < 2 + a; i++) items.push({ kind: 'straight' });
-        for (let i = 0; i < 6; i++) items.push({ kind: 'curve', turn: -1 });
-        for (let i = 0; i < a; i++) items.push({ kind: 'straight' });
+      const baseStraights = 8 + 4 * a;
+      const maxN = Math.min(
+        8,
+        Math.floor((inv.straight + inv.level - baseStraights) / 2),
+      );
+      for (let n = 0; n <= maxN; n++) {
+        tries++;
+        try {
+          const leftBottom = 2 + a + Math.ceil(n / 2);
+          const rightBottom = 2 + a + Math.floor(n / 2);
+          const items: SeqItem[] = [{ kind: 'bridge', span: n }];
+          for (let i = 0; i < a; i++) items.push({ kind: 'straight' });
+          for (let i = 0; i < 6; i++) items.push({ kind: 'curve', turn: 1 });
+          for (let i = 0; i < leftBottom; i++) items.push({ kind: 'straight' });
+          for (let i = 0; i < 3; i++) items.push({ kind: 'curve', turn: 1 });
+          for (let i = 0; i < 4; i++) items.push({ kind: 'straight' });
+          for (let i = 0; i < 3; i++) items.push({ kind: 'curve', turn: -1 });
+          for (let i = 0; i < rightBottom; i++) items.push({ kind: 'straight' });
+          for (let i = 0; i < 6; i++) items.push({ kind: 'curve', turn: -1 });
+          for (let i = 0; i < a; i++) items.push({ kind: 'straight' });
 
-        const built = new LayoutBuilder().buildLoop(items, []);
-        const counts = countPieces(built.pieces);
-        if (exceedsInventory(counts, inv)) continue;
-        if (hasLevelConflict(built.pieces, built.joints)) continue;
-        if (hasCollisions(built.pieces, built.joints)) continue;
-        const overpasses = countBridgeOverpasses(
-          built.pieces,
-          built.joints,
-        );
-        if (overpasses === 0) continue;
+          const built = new LayoutBuilder().buildLoop(items, []);
+          const counts = countPieces(built.pieces);
+          if (exceedsInventory(counts, inv)) continue;
+          if (hasLevelConflict(built.pieces, built.joints)) continue;
+          if (hasCollisions(built.pieces, built.joints)) continue;
+          const overpasses = countBridgeOverpasses(
+            built.pieces,
+            built.joints,
+          );
+          if (overpasses === 0) continue;
 
-        const rawBox = layoutBBox(built.pieces);
-        if (rawBox.maxY - rawBox.minY > rawBox.maxX - rawBox.minX) {
-          rotatePieces(built.pieces, built.joints, 90);
+          const rawBox = layoutBBox(built.pieces);
+          if (rawBox.maxY - rawBox.minY > rawBox.maxX - rawBox.minX) {
+            rotatePieces(built.pieces, built.joints, 90);
+          }
+          const total = totalOf(counts);
+          const fp = layoutFingerprint(built.pieces);
+          const bbox = layoutBBox(built.pieces);
+          const w = bbox.maxX - bbox.minX;
+          const h = bbox.maxY - bbox.minY;
+          const aspect = Math.max(w, h) / Math.max(1, Math.min(w, h));
+          let score = Math.abs(total - target) * 6;
+          if (total < target) score += (target - total) * 1.5;
+          score -= 3;
+          score -= overpasses * 6;
+          if (n > 0) score -= 10 + n * 1.5;
+          score += Math.max(0, aspect - 2.6) * 6;
+          if (avoid.has(fp)) score += 12;
+          score += rng() * 0.5;
+          consider({
+            build: built,
+            counts,
+            total,
+            fingerprint: fp,
+            nameKey: n > 0 ? 'splitOverpass' : 'overpass',
+            score,
+            lenses: 0,
+            overpasses,
+            startEntry: 'a',
+            bridgeSpan: n,
+          });
+        } catch {
+          // Шаблон не подошёл — пробуем следующий размер.
         }
-        const total = totalOf(counts);
-        const fp = layoutFingerprint(built.pieces);
-        const bbox = layoutBBox(built.pieces);
-        const w = bbox.maxX - bbox.minX;
-        const h = bbox.maxY - bbox.minY;
-        const aspect = Math.max(w, h) / Math.max(1, Math.min(w, h));
-        let score = Math.abs(total - target) * 6;
-        if (total < target) score += (target - total) * 1.5;
-        score -= 3;
-        score -= overpasses * 6;
-        score += Math.max(0, aspect - 2.6) * 6;
-        if (avoid.has(fp)) score += 12;
-        score += rng() * 0.5;
-        consider({
-          build: built,
-          counts,
-          total,
-          fingerprint: fp,
-          nameKey: 'overpass',
-          score,
-          lenses: 0,
-          overpasses,
-          startEntry: 'a',
-        });
-      } catch {
-        // Шаблон не подошёл — пробуем следующий размер.
       }
     }
   }
@@ -626,11 +640,12 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   // разъезды. Выбираем семейство, которое реже всего встречалось в истории,
   // но только если его размер не сильно выбивается из выбранной доли.
   const familyPriority: Record<string, number> = {
-    overpass: 0,
-    figureEight: 1,
-    doubleLoop: 2,
-    doublePassingLoop: 3,
-    passingLoop: 4,
+    splitOverpass: 0,
+    overpass: 1,
+    figureEight: 2,
+    doubleLoop: 3,
+    doublePassingLoop: 4,
+    passingLoop: 5,
   };
   const usage = options.nameKeyCounts ?? {};
   const sizeLimit = target * 1.35 + 4;
@@ -703,6 +718,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     nameKey: chosen.nameKey,
     overpasses: chosen.overpasses,
     flexMm: chosen.flexMm,
+    bridgeSpan: chosen.bridgeSpan,
     lapsToCover: chosenCheck.lapsToCover,
     startEntry: chosen.startEntry,
   };
@@ -766,6 +782,14 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
 
   if (chosen.overpasses > 0 && chosen.counts.switch === 0 && inv.switch > 0) {
     note = (note ? note + ' ' : '') + t(lang, 'gen.note.overpassNoSwitches');
+  }
+
+  if (chosen.bridgeSpan && chosen.bridgeSpan > 0) {
+    note =
+      (note ? note + ' ' : '') +
+      t(lang, 'gen.note.splitBridge', {
+        straights: countUnit(lang, chosen.bridgeSpan, 'straight'),
+      });
   }
 
   if (chosen.flexMm) {

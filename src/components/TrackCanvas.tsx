@@ -10,6 +10,7 @@ import {
   pointAlong,
   pathLength,
   worldPath,
+  bridgeLength,
   type Vec,
 } from '../domain/geometry';
 import type { LayoutModel, PieceModel } from '../domain/types';
@@ -101,6 +102,11 @@ function pieceLabelPos(piece: PieceModel): Vec {
       return toWorld(piece, { x: 54, y: 0 });
     case 'crossing':
       return toWorld(piece, { x: 0, y: 0 });
+    case 'bridge':
+      return toWorld(piece, {
+        x: bridgeLength(piece.bridgeSpan) / 2,
+        y: 0,
+      });
     default:
       return toWorld(piece, { x: 64, y: 0 });
   }
@@ -564,7 +570,11 @@ export function TrackCanvas({
       const a = (-piece.heading * Math.PI) / 180;
       const lx = dx * Math.cos(a) - dy * Math.sin(a);
       const ly = dx * Math.sin(a) + dy * Math.cos(a);
-      return lx > 6 && lx < 1018 && Math.abs(ly) < 33;
+      return (
+        lx > 6 &&
+        lx < bridgeLength(piece.bridgeSpan) - 6 &&
+        Math.abs(ly) < 33
+      );
     });
 
   const jointUnderBridge = (joint: (typeof joints)[number]): boolean => {
@@ -589,9 +599,10 @@ export function TrackCanvas({
       <PieceShape
         kind={piece.kind}
         switchState={piece.switchState}
+        bridgeSpan={piece.bridgeSpan}
         selected={selected === piece.id}
       />
-      <HitPath kind={piece.kind} />
+      <HitPath kind={piece.kind} bridgeSpan={piece.bridgeSpan} />
     </g>
   );
   const trainNode = (

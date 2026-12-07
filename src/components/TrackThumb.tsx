@@ -8,7 +8,7 @@ export function TrackThumb({ layout }: { layout: LayoutModel }) {
   const pad = 16;
   const paths: { d: string; kind: string }[] = [];
   for (const piece of layout.pieces) {
-    for (const path of localPaths(piece.kind)) {
+    for (const path of localPaths(piece.kind, piece.bridgeSpan)) {
       const pts = path.points.map((p) => toWorld(piece, p));
       const d = pts
         .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${(-p.y).toFixed(1)}`)

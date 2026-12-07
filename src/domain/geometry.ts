@@ -34,9 +34,15 @@ export const MM = {
   crossingAngle: 60,
   /** Комплект моста 6392+6393: 2 пандуса и 2 арки = 8 прямых. */
   bridgeLength: 1024,
+  /** Половина моста: пандус 320 + арка 192 = 512 мм. */
+  bridgeHalf: 512,
   bridgeParts: 4,
   bridgeHeight: 76.8,
 } as const;
+
+export function bridgeLength(span = 0): number {
+  return MM.bridgeLength + MM.straight * Math.max(0, Math.floor(span));
+}
 
 export interface Vec {
   x: number;
@@ -240,7 +246,7 @@ function arcPoints(
  * Осевые линии всех вариантов проезда через деталь.
  * У стрелки проезд возможен только стебель↔плечо, не плечо↔плечо.
  */
-export function localPaths(kind: PartKind): LocalPath[] {
+export function localPaths(kind: PartKind, bridgeSpan = 0): LocalPath[] {
   switch (kind) {
     case 'straight':
     case 'level': {
@@ -253,7 +259,7 @@ export function localPaths(kind: PartKind): LocalPath[] {
     }
     case 'bridge': {
       const a = { x: 0, y: 0 };
-      const b = { x: MM.bridgeLength, y: 0 };
+      const b = { x: bridgeLength(bridgeSpan), y: 0 };
       return [
         { from: 'a', to: 'b', points: [a, b] },
         { from: 'b', to: 'a', points: [b, a] },
@@ -310,11 +316,17 @@ export function toWorld(
  * Используется для отрисовки, проверки столкновений и анимации поезда.
  */
 export function worldPath(
-  piece: { x: number; y: number; heading: number; kind: PartKind },
+  piece: {
+    x: number;
+    y: number;
+    heading: number;
+    kind: PartKind;
+    bridgeSpan?: number;
+  },
   from: string,
   to: string,
 ): Vec[] {
-  const path = localPaths(piece.kind).find(
+  const path = localPaths(piece.kind, piece.bridgeSpan).find(
     (p) => p.from === from && p.to === to,
   );
   if (!path) {

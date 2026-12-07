@@ -3,8 +3,11 @@ import {
   PARTS,
   placementFromPort,
   worldPort,
+  bridgeLength,
   angleDiff,
   distance,
+  normDeg,
+  rotate,
   type PartKind,
   type Pose,
 } from './geometry';
@@ -20,6 +23,8 @@ export interface SeqItem {
   /** Для пересечения: через какой порт войти и через какой выйти. */
   entry?: string;
   exit?: string;
+  /** Для моста: сколько прямых 128 мм вставлено между половинами. */
+  span?: number;
 }
 
 export interface LensSpec {
@@ -163,6 +168,26 @@ export class LayoutBuilder {
     return this.ref(piece, 'b');
   }
 
+  /** Мост с необязательной вставкой прямых между половинами. */
+  private addBridge(
+    cursor: PortRef | null,
+    span: number,
+  ): PortRef {
+    const piece = this.add('bridge', cursor, 'a');
+    const safeSpan = Math.max(0, Math.floor(span));
+    if (safeSpan > 0) {
+      piece.bridgeSpan = safeSpan;
+      const length = bridgeLength(safeSpan);
+      const r = rotate(length, 0, piece.heading);
+      piece.ports.b = {
+        x: piece.x + r.x,
+        y: piece.y + r.y,
+        h: normDeg(piece.heading),
+      };
+    }
+    return this.ref(piece, 'b');
+  }
+
   /**
    * Разъезд: две стрелки и две параллельные ветки.
    * Заменяет count прямых (count ≥ 4), расходуя 2 стрелки, 4 кривые
@@ -225,12 +250,21 @@ export class LayoutBuilder {
     }
 
     const firstEntry = first.entry ?? 'a';
-    const firstPiece = this.add(first.kind, null, firstEntry);
+    let firstPiece;
+    let cursor;
+    if (first.kind === 'bridge') {
+      const exit = this.addBridge(null, first.span ?? 0);
+      firstPiece = this.pieces[exit.piece];
+      cursor = exit;
+    } else {
+      firstPiece = this.add(first.kind, null, firstEntry);
+      cursor = this.ref(
+        firstPiece,
+        first.exit ??
+          (first.kind === 'crossing' ? crossingExit(firstEntry) : 'b'),
+      );
+    }
     const startPort = this.ref(firstPiece, firstEntry);
-    let cursor = this.ref(
-      firstPiece,
-      first.exit ?? (first.kind === 'crossing' ? crossingExit(firstEntry) : 'b'),
-    );
 
     let i = 1;
     while (i < items.length) {
@@ -246,8 +280,7 @@ export class LayoutBuilder {
       } else if (item.kind === 'level') {
         cursor = this.addStraight(cursor, 'level');
       } else if (item.kind === 'bridge') {
-        const bridge = this.add('bridge', cursor, 'a');
-        cursor = this.ref(bridge, 'b');
+        cursor = this.addBridge(cursor, item.span ?? 0);
       } else if (item.kind === 'crossing') {
         const entry = item.entry ?? 'a';
         const crossing = this.add('crossing', cursor, entry);
@@ -354,7 +387,12 @@ export function countPieces(pieces: PieceModel[]): {
     crossing: 0,
     bridge: 0,
   };
-  for (const p of pieces) counts[p.kind] += 1;
+  for (const p of pieces) {
+    counts[p.kind] += 1;
+    if (p.kind === 'bridge' && p.bridgeSpan) {
+      counts.straight += p.bridgeSpan;
+    }
+  }
   return counts;
 }
 
@@ -362,8 +400,9 @@ export function totalLengthMm(pieces: PieceModel[]): number {
   let total = 0;
   for (const p of pieces) {
     if (p.kind === 'curve') total += 134.04;
-    else if (p.kind === 'bridge') total += MM.bridgeLength;
-    else total += MM.straight;
+    else if (p.kind === 'bridge') {
+      total += bridgeLength(p.bridgeSpan ?? 0);
+    } else total += MM.straight;
   }
   return total;
 }

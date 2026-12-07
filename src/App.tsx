@@ -541,6 +541,15 @@ export default function App() {
                       )}
                     </>
                   )}
+                  {selectedPiece.kind === 'bridge' &&
+                    (selectedPiece.bridgeSpan ?? 0) > 0 && (
+                      <>
+                        {' '}
+                        {t(lang, 'sel.bridgeSpan', {
+                          n: selectedPiece.bridgeSpan ?? 0,
+                        })}
+                      </>
+                    )}
                 </p>
               </div>
               <button
