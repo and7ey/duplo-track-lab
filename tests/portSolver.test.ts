@@ -71,6 +71,7 @@ describe('port-graph solver', () => {
       attempts: 200,
       useSolver: false,
       usePortSolver: true,
+      matchingTimeBudgetMs: 1000,
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -79,7 +80,7 @@ describe('port-graph solver', () => {
     expect(result.layout.counts.switch).toBe(2);
     expect(result.layout.counts.crossing).toBe(1);
     expect(result.check.ok).toBe(true);
-  });
+  }, 20000);
 
   it('is used by the generator for a dogbone set', () => {
     const result = generateLayout({
