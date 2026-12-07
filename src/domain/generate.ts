@@ -20,6 +20,8 @@ import { solveNetwork } from './networkSolver';
 import { solvePortGraph } from './portSolver';
 import { solveMatching } from './matchingSolver';
 import type {
+  SearchFamily,
+  SearchPhase,
   SearchProgress,
   SearchProgressHandler,
 } from './searchProgress';
@@ -309,7 +311,11 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   );
   const attempts =
     options.attempts ??
-    (inventoryTotal(inv) >= 120 ? 400 : 900);
+    (inventoryTotal(inv) >= 120
+      ? 350
+      : inventoryTotal(inv) >= 80
+        ? 500
+        : 900);
   const avoid = options.avoid ?? new Set<string>();
   const maxPairs = Math.min(16, Math.floor((inv.curve - 12) / 4));
   // Каждый разъезд добавляет 4 кривые к базовым 12, поэтому число разъездов
@@ -344,16 +350,33 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   let progressSeq = 0;
   let progressBatch = 0;
   let lastReport = 0;
+  let lastFamily: SearchFamily | null = null;
+  let lastPhase: SearchPhase | null = null;
+  // Кандидаты не мелькают по 15 раз в секунду: показываем только те, что
+  // улучшают уже показанный лучший результат, и не чаще ~3 раз в секунду.
+  let reportedBestScore = Infinity;
+  let reportedFingerprint = '';
+  // После успешного замыкания сети не мигаем другими кандидатами:
+  // показываем готовую сеть, пока генератор выбирает финальный вариант.
+  let completed = false;
+  let matchingSolved = false;
 
-  // Реальный прогресс: снимки уже собранных деталей. Троттлинг нужен,
-  // потому что кандидатов могут быть сотни, а рисовать больше ~20 кадров/с
-  // всё равно бессмысленно.
-  const report = (frame: Omit<SearchProgress, 'seq'>) => {
-    if (!options.onProgress) return;
+  // Реальный прогресс: снимки уже собранных деталей. Смена семейства/фазы
+  // проходит сразу, одинаковые кадры — с троттлингом.
+  const report = (
+    frame: Omit<SearchProgress, 'seq'>,
+    force = false,
+  ) => {
+    if (!options.onProgress || completed) return;
     const now = Date.now();
-    const minGap = frame.phase === 'candidate' ? 70 : 35;
-    if (now - lastReport < minGap) return;
+    const changed =
+      frame.family !== lastFamily || frame.phase !== lastPhase;
+    const minGap = frame.phase === 'candidate' ? 320 : 40;
+    if (!force && !changed && now - lastReport < minGap) return;
     lastReport = now;
+    lastFamily = frame.family;
+    lastPhase = frame.phase;
+    if (frame.phase === 'check') completed = true;
     options.onProgress({
       ...frame,
       seq: ++progressSeq,
@@ -362,19 +385,47 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     });
   };
 
+  /** Крупная стадия без новой геометрии: UI меняет подпись, кадр не мелькает. */
+  const stage = (family: SearchFamily) => {
+    report(
+      {
+        batch: ++progressBatch,
+        attempt: tries,
+        phase: 'stage',
+        family,
+        pieces: [],
+        joints: [],
+        openPorts: [],
+        counts: countPieces([]),
+        total: 0,
+      },
+      true,
+    );
+  };
+
   const consider = (candidate: Candidate) => {
     candidates.push(candidate);
-    report({
-      batch: ++progressBatch,
-      attempt: tries,
-      phase: 'candidate',
-      family: candidate.solverKind ?? 'template',
-      pieces: candidate.build.pieces,
-      joints: candidate.build.joints,
-      openPorts: [],
-      counts: candidate.counts,
-      total: candidate.total,
-    });
+    const solver = candidate.solver === true;
+    const better = candidate.score < reportedBestScore;
+    if (!solver && !better) return;
+    if (!solver && candidate.fingerprint === reportedFingerprint) return;
+    if (!solver && Date.now() - lastReport < 320) return;
+    reportedBestScore = Math.min(reportedBestScore, candidate.score);
+    reportedFingerprint = candidate.fingerprint;
+    report(
+      {
+        batch: ++progressBatch,
+        attempt: tries,
+        phase: 'candidate',
+        family: candidate.solverKind ?? 'template',
+        pieces: candidate.build.pieces,
+        joints: candidate.build.joints,
+        openPorts: [],
+        counts: candidate.counts,
+        total: candidate.total,
+      },
+      solver,
+    );
   };
 
   for (let attempt = 0; attempt < attempts; attempt++) {
@@ -597,6 +648,8 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       startEntry: 'a',
     });
   }
+
+  stage('template');
 
   // Мост через другой путь: две боковые петли, нижняя прямая и мост по центру.
   // Базовая форма — 18 кривых + 8 прямых + мост (30 деталей); каждая
@@ -874,14 +927,84 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     }
   }
 
+  // Общий open-port matching: A* пути между всеми открытыми портами.
+  if (
+    inv.crossing >= 1 &&
+    inv.switch >= 2 &&
+    (options.usePortSolver ?? options.variety !== false)
+  ) {
+    tries++;
+    const matchingBatch = ++progressBatch;
+    const matched = solveMatching(
+      inv,
+      options.seed ?? 1,
+      options.matchingTimeBudgetMs ?? 5000,
+      false,
+      (step) => {
+        report({
+          batch: matchingBatch,
+          attempt: step.attempt,
+          phase: step.phase,
+          family: 'matching',
+          pieces: step.pieces,
+          joints: step.joints,
+          openPorts: step.openPorts,
+          counts: step.counts,
+          total: step.total,
+          used: step.used,
+        });
+      },
+    );
+    if (matched) {
+      matchingSolved = true;
+      const fp = layoutFingerprint(matched.pieces);
+      let score = Math.abs(matched.total - target) * 6;
+      if (matched.total < target) {
+        score += (target - matched.total) * 1.5;
+      }
+      score -= matched.counts.switch * 20;
+      score -= 25;
+      if (avoid.has(fp)) score += 30;
+      consider({
+        build: {
+          pieces: matched.pieces,
+          joints: matched.joints,
+          startPort: { piece: 0, port: 'a' },
+          items: [],
+          lenses: [],
+        },
+        counts: matched.counts,
+        total: matched.total,
+        fingerprint: fp,
+        nameKey: nameKeyForLayout(
+          matched.pieces,
+          layoutBBox(matched.pieces),
+          1,
+        ),
+        score,
+        lenses: Math.floor(matched.counts.switch / 2),
+        overpasses: countBridgeOverpasses(
+          matched.pieces,
+          matched.joints,
+        ),
+        startEntry: 'a',
+        flexMm: matched.counts.crossing > 0 ? 9.2 : undefined,
+        solver: true,
+        solverKind: 'port',
+        matching: true,
+      });
+    }
+  }
+
   // Порт-графовый солвер: собирает узлы (стрелки/пересечения) и замыкает
   // открытые порты дугами. Сейчас это dogbone и восьмёрка через 6376.
   const usePortSolver =
     options.usePortSolver ??
     (options.variety !== false &&
       (inv.switch >= 2 || inv.crossing >= 1));
-  if (usePortSolver) {
+  if (usePortSolver && !matchingSolved) {
     tries++;
+    stage('port');
     const solution = solvePortGraph({
       inventory: inv,
       seed: options.seed ?? 1,
@@ -924,74 +1047,6 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     }
   }
 
-  // Общий open-port matching: A* пути между всеми открытыми портами.
-  if (
-    inv.crossing >= 1 &&
-    inv.switch >= 2 &&
-    (options.usePortSolver ?? options.variety !== false)
-  ) {
-    tries++;
-    const matchingBatch = ++progressBatch;
-    const matched = solveMatching(
-      inv,
-      options.seed ?? 1,
-      options.matchingTimeBudgetMs ?? 5000,
-      false,
-      (step) => {
-        report({
-          batch: matchingBatch,
-          attempt: step.attempt,
-          phase: step.phase,
-          family: 'matching',
-          pieces: step.pieces,
-          joints: step.joints,
-          openPorts: step.openPorts,
-          counts: step.counts,
-          total: step.total,
-          used: step.used,
-        });
-      },
-    );
-    if (matched) {
-      const fp = layoutFingerprint(matched.pieces);
-      let score = Math.abs(matched.total - target) * 6;
-      if (matched.total < target) {
-        score += (target - matched.total) * 1.5;
-      }
-      score -= matched.counts.switch * 20;
-      score -= 25;
-      if (avoid.has(fp)) score += 30;
-      consider({
-        build: {
-          pieces: matched.pieces,
-          joints: matched.joints,
-          startPort: { piece: 0, port: 'a' },
-          items: [],
-          lenses: [],
-        },
-        counts: matched.counts,
-        total: matched.total,
-        fingerprint: fp,
-        nameKey: nameKeyForLayout(
-          matched.pieces,
-          layoutBBox(matched.pieces),
-          1,
-        ),
-        score,
-        lenses: Math.floor(matched.counts.switch / 2),
-        overpasses: countBridgeOverpasses(
-          matched.pieces,
-          matched.joints,
-        ),
-        startEntry: 'a',
-        flexMm: matched.counts.crossing > 0 ? 9.2 : undefined,
-        solver: true,
-        solverKind: 'port',
-        matching: true,
-      });
-    }
-  }
-
   // Rewrite-солвер: независимо строит многоугольник, случайно раздвигает
   // стороны, ставит цепочки разъездов и мосты, затем проверяет сеть.
   const useSolver =
@@ -1001,6 +1056,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       inv.curve >= 12);
   if (useSolver) {
     tries++;
+    stage('rewrite');
     const solution = solveNetwork({
       inventory: inv,
       target,

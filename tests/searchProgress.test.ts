@@ -47,7 +47,12 @@ describe('real search progress', () => {
     expect(result.ok).toBe(true);
     expect(frames.length).toBeGreaterThan(0);
     expect(frames.some((frame) => frame.phase === 'candidate')).toBe(true);
-    expect(frames.every((frame) => frame.pieces.length > 0)).toBe(true);
+    expect(frames.some((frame) => frame.phase === 'stage')).toBe(true);
+    expect(
+      frames.every(
+        (frame) => frame.pieces.length > 0 || frame.phase === 'stage',
+      ),
+    ).toBe(true);
     expect(frames.every((frame) => frame.seq > 0)).toBe(true);
   }, 20000);
 

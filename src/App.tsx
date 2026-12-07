@@ -30,6 +30,7 @@ import {
   setDocumentLanguage,
   t,
   unitWord,
+  type Lang,
 } from './i18n';
 import { totalLengthMm } from './domain/builder';
 import { InventoryPanel } from './components/InventoryPanel';
@@ -54,12 +55,36 @@ function countsLine(record: LayoutRecord, lang: AppState['lang']): string {
   return describeCounts(lang, record.layout.counts);
 }
 
+function searchStatusText(lang: Lang, progress: SearchProgress): string {
+  if (progress.phase === 'stage') {
+    if (progress.family === 'port') return t(lang, 'stage.searchPort');
+    if (progress.family === 'rewrite') return t(lang, 'stage.searchRewrite');
+    if (progress.family === 'matching') return t(lang, 'stage.searchNetwork');
+    return t(lang, 'stage.searchTemplates');
+  }
+  if (progress.family === 'matching') {
+    if (progress.openPorts.length === 0) {
+      return t(lang, 'stage.searchClosed');
+    }
+    return `${t(lang, 'stage.searchNetwork')} · ${t(
+      lang,
+      'stage.searchOpen',
+      { n: progress.openPorts.length },
+    )}`;
+  }
+  return `${t(lang, 'stage.searchVariant', {
+    n: progress.batch,
+  })} · ${countUnit(lang, progress.total, 'piece')}`;
+}
+
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadState(DEFAULT_INVENTORY));
   const [busy, setBusy] = useState(false);
   // Последний реальный кадр поиска: что уже собрано и какие порты открыты.
   const [searchProgress, setSearchProgress] =
     useState<SearchProgress | null>(null);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const startedAtRef = useRef(0);
   const [error, setError] = useState<GenerateFailure | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [repeat, setRepeat] = useState<'history' | 'simple-oval' | null>(null);
@@ -94,6 +119,17 @@ export default function App() {
     setDocumentLanguage(lang);
   }, [lang]);
 
+  // Пока идёт поиск, секунды тикают независимо от кадров воркера:
+  // даже длинная A*-ветка не выглядит как «всё замерло».
+  useEffect(() => {
+    if (!busy) return;
+    const tick = () =>
+      setElapsedMs(performance.now() - startedAtRef.current);
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => window.clearInterval(id);
+  }, [busy]);
+
   const target = expectedTarget(state.inventory, state.fraction);
   const advice = recommendation(state.inventory, lang);
   const dirty =
@@ -114,7 +150,8 @@ export default function App() {
     setPlaying(false);
     setSelected(null);
     setSearchProgress(null);
-    const startedAt = performance.now();
+    setElapsedMs(0);
+    startedAtRef.current = performance.now();
 
     window.setTimeout(async () => {
       try {
@@ -166,7 +203,10 @@ export default function App() {
         console.error(err);
       } finally {
         // Не мигаем лоадером, если поиск занял считанные миллисекунды.
-        const wait = Math.max(0, 300 - (performance.now() - startedAt));
+        const wait = Math.max(
+          0,
+          300 - (performance.now() - startedAtRef.current),
+        );
         window.setTimeout(() => {
           busyRef.current = false;
           setBusy(false);
@@ -483,19 +523,11 @@ export default function App() {
                     data-family={searchProgress.family}
                     data-open={searchProgress.openPorts.length}
                   >
-                    {searchProgress.family === 'matching'
-                      ? `${t(lang, 'stage.searchNetwork')} · ${t(
-                          lang,
-                          'stage.searchOpen',
-                          { n: searchProgress.openPorts.length },
-                        )}`
-                      : `${t(lang, 'stage.searchVariant', {
-                          n: searchProgress.batch,
-                        })} · ${countUnit(
-                          lang,
-                          searchProgress.total,
-                          'piece',
-                        )}`}
+                    {searchStatusText(lang, searchProgress)}
+                    {elapsedMs > 800 &&
+                      ` · ${t(lang, 'stage.searchElapsed', {
+                        n: (elapsedMs / 1000).toFixed(1),
+                      })}`}
                   </span>
                 )}
               </div>

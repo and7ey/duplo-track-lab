@@ -7,7 +7,9 @@ export type SearchPhase =
   | 'path'
   | 'close'
   | 'candidate'
-  | 'check';
+  | 'check'
+  /** Смена крупной стадии без новой геометрии. */
+  | 'stage';
 
 export type SearchFamily = 'matching' | 'port' | 'rewrite' | 'template';
 
