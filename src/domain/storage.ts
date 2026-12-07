@@ -58,6 +58,7 @@ function sanitizeInventory(raw: unknown): Inventory | null {
     curve: r.curve,
     switch: r.switch,
     level: r.level,
+    crossing: isInt(r.crossing) ? r.crossing : 0,
     bridge: isInt(r.bridge) ? r.bridge : 0,
   };
 }
@@ -171,6 +172,7 @@ export function hasSimpleOval(history: LayoutRecord[]): boolean {
     const c = r.layout.counts;
     return (
       c.switch === 0 &&
+      (c.crossing ?? 0) === 0 &&
       (c.bridge ?? 0) === 0 &&
       c.curve === 12 &&
       c.straight + c.level === 2

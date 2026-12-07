@@ -43,6 +43,7 @@ function inventoryEquals(a: Inventory, b: Inventory): boolean {
     a.straight === b.straight &&
     a.switch === b.switch &&
     a.level === b.level &&
+    a.crossing === b.crossing &&
     a.bridge === b.bridge
   );
 }
@@ -98,7 +99,6 @@ export default function App() {
   const runGenerate = (
     inventory: Inventory = state.inventory,
     fraction: number = state.fraction,
-    preferOverpass = false,
   ) => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -117,8 +117,15 @@ export default function App() {
           avoid: recentFingerprints(state.history),
           seen: historyFingerprints(state.history),
           seenSimpleOval: hasSimpleOval(state.history),
+          nameKeyCounts: state.history.reduce<Record<string, number>>(
+            (acc, record) => {
+              const key = record.layout.nameKey ?? 'other';
+              acc[key] = (acc[key] ?? 0) + 1;
+              return acc;
+            },
+            {},
+          ),
           lang,
-          preferOverpass,
         });
         if (result.ok) {
           const record = newRecord(inventory, fraction, result.layout);
@@ -272,15 +279,6 @@ export default function App() {
 
   const switchCount = layout?.counts.switch ?? 0;
   const totalLength = layout ? totalLengthMm(layout.pieces) : 0;
-  const canBuildOverpass =
-    state.inventory.curve >= 18 &&
-    state.inventory.straight >= 8 &&
-    state.inventory.bridge >= 1;
-  const showOverpassOffer =
-    canBuildOverpass &&
-    !!layout &&
-    (layout.overpasses ?? 0) === 0 &&
-    !busy;
 
   return (
     <div className="app">
@@ -400,18 +398,6 @@ export default function App() {
                     ↻ {t(lang, 'stage.another')}
                   </button>
                 )}
-                {showOverpassOffer && (
-                  <button
-                    type="button"
-                    className="reroll-btn overpass-btn"
-                    onClick={() =>
-                      runGenerate(state.inventory, state.fraction, true)
-                    }
-                    disabled={busy}
-                  >
-                    ↗ {t(lang, 'overpass.short')}
-                  </button>
-                )}
               </div>
             </div>
 
@@ -434,6 +420,7 @@ export default function App() {
                     <span><i className="dot straight" /> {t(lang, 'stage.legend.straight')}</span>
                     <span><i className="dot switch" /> {t(lang, 'stage.legend.switch')}</span>
                     <span><i className="dot level" /> {t(lang, 'stage.legend.level')}</span>
+                    <span><i className="dot crossing" /> {t(lang, 'stage.legend.crossing')}</span>
                     <span><i className="dot bridge" /> {t(lang, 'stage.legend.bridge')}</span>
                   </div>
                   <div className="stage-stats">
@@ -501,24 +488,6 @@ export default function App() {
           )}
 
           {note && <div className="callout soft-callout">{note}</div>}
-
-          {showOverpassOffer && (
-            <div className="callout overpass-callout">
-              <div>
-                <strong>{t(lang, 'overpass.title')}</strong>
-                <p>{t(lang, 'overpass.text')}</p>
-              </div>
-              <button
-                type="button"
-                className="mini-btn primary"
-                onClick={() =>
-                  runGenerate(state.inventory, state.fraction, true)
-                }
-              >
-                {t(lang, 'overpass.button')}
-              </button>
-            </div>
-          )}
 
           {repeat && (
             <div className="callout repeat-callout">

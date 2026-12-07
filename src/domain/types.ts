@@ -46,13 +46,19 @@ export type LayoutNameKey =
   | 'bridge'
   | 'bridgeLoop'
   | 'bridgePassingLoop'
-  | 'overpass';
+  | 'overpass'
+  | 'figureEight'
+  | 'crossingLoop'
+  | 'clover'
+  | 'doubleCrossover';
 
 export interface Inventory {
   straight: number;
   curve: number;
   switch: number;
   level: number;
+  /** Пересечения 6376: две прямые, пересекающиеся по центру под 60°. */
+  crossing: number;
   /** Комплекты моста: 2 пандуса 6392 + 2 арки 6393 (4 детали). */
   bridge: number;
 }
@@ -69,6 +75,8 @@ export interface LayoutModel {
   nameKey?: LayoutNameKey;
   /** Сколько путепроводов (мост над другим путём) в треке. */
   overpasses?: number;
+  /** Натяг на стыках для классических форм (например, восьмёрки), мм. */
+  flexMm?: number;
   /** Сколько кругов нужно, чтобы поезд проехал все детали. */
   lapsToCover: number;
   /** С какого порта начинается маршрут (у двойной петли — со стебля). */
@@ -89,6 +97,7 @@ export const EMPTY_COUNTS: Counts = {
   curve: 0,
   switch: 0,
   level: 0,
+  crossing: 0,
   bridge: 0,
 };
 
@@ -97,6 +106,7 @@ export const DEFAULT_INVENTORY: Inventory = {
   curve: 12,
   switch: 0,
   level: 0,
+  crossing: 0,
   bridge: 0,
 };
 
@@ -109,34 +119,90 @@ export interface InventoryPreset {
 export const PRESETS: InventoryPreset[] = [
   {
     id: '10874',
-    inventory: { straight: 2, curve: 12, switch: 0, level: 0, bridge: 0 },
+    inventory: {
+      straight: 2,
+      curve: 12,
+      switch: 0,
+      level: 0,
+      crossing: 0,
+      bridge: 0,
+    },
   },
   {
     id: '10875',
-    inventory: { straight: 2, curve: 14, switch: 2, level: 1, bridge: 0 },
+    inventory: {
+      straight: 2,
+      curve: 14,
+      switch: 2,
+      level: 1,
+      crossing: 1,
+      bridge: 0,
+    },
   },
   {
     id: '10882',
-    inventory: { straight: 1, curve: 10, switch: 2, level: 1, bridge: 0 },
+    inventory: {
+      straight: 1,
+      curve: 10,
+      switch: 2,
+      level: 1,
+      crossing: 1,
+      bridge: 0,
+    },
   },
   {
     id: 'big',
-    inventory: { straight: 3, curve: 22, switch: 2, level: 1, bridge: 0 },
+    inventory: {
+      straight: 3,
+      curve: 22,
+      switch: 2,
+      level: 1,
+      crossing: 1,
+      bridge: 0,
+    },
   },
   {
     id: 'grand',
-    inventory: { straight: 3, curve: 24, switch: 4, level: 1, bridge: 0 },
+    inventory: {
+      straight: 3,
+      curve: 24,
+      switch: 4,
+      level: 1,
+      crossing: 2,
+      bridge: 0,
+    },
   },
   {
     id: 'bridge-steam',
-    inventory: { straight: 10, curve: 12, switch: 0, level: 0, bridge: 1 },
+    inventory: {
+      straight: 10,
+      curve: 12,
+      switch: 0,
+      level: 0,
+      crossing: 0,
+      bridge: 1,
+    },
   },
   {
     id: 'bridge-all',
-    inventory: { straight: 11, curve: 22, switch: 2, level: 1, bridge: 1 },
+    inventory: {
+      straight: 11,
+      curve: 22,
+      switch: 2,
+      level: 1,
+      crossing: 1,
+      bridge: 1,
+    },
   },
   {
     id: 'overpass',
-    inventory: { straight: 8, curve: 18, switch: 0, level: 0, bridge: 1 },
+    inventory: {
+      straight: 8,
+      curve: 18,
+      switch: 0,
+      level: 0,
+      crossing: 0,
+      bridge: 1,
+    },
   },
 ];

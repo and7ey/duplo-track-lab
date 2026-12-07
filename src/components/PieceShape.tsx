@@ -233,6 +233,100 @@ function CurveShape() {
   );
 }
 
+function CrossingShape() {
+  const half = MM.crossingLeg;
+  const angle = MM.crossingAngle;
+  const run = (rotated: boolean) => {
+    const ties = [];
+    for (let x = -48; x <= 48; x += 16) {
+      ties.push(
+        <line
+          key={x}
+          x1={x}
+          y1={-29}
+          x2={x}
+          y2={29}
+          stroke={COLORS.tie}
+          strokeWidth={5}
+          strokeLinecap="round"
+        />,
+      );
+    }
+    return (
+      <g transform={rotated ? `rotate(${angle})` : undefined}>
+        <rect
+          x={-half - 6}
+          y={-32}
+          width={half * 2 + 12}
+          height={64}
+          rx={13}
+          fill={COLORS.bed}
+          stroke={COLORS.bedEdge}
+          strokeWidth={1.5}
+        />
+        <rect
+          x={-half + 2}
+          y={-25}
+          width={half * 2 - 4}
+          height={50}
+          rx={9}
+          fill={COLORS.deck}
+        />
+        {ties}
+        {[20, -20].map((y) => (
+          <g key={y}>
+            <line
+              x1={-half}
+              y1={y}
+              x2={half}
+              y2={y}
+              stroke={COLORS.rail}
+              strokeWidth={9}
+              strokeLinecap="round"
+            />
+            <line
+              x1={-half + 2}
+              y1={y}
+              x2={half - 2}
+              y2={y}
+              stroke={COLORS.railTop}
+              strokeWidth={2.5}
+            />
+          </g>
+        ))}
+      </g>
+    );
+  };
+  return (
+    <>
+      {run(false)}
+      {run(true)}
+      {/* Открытый центр крестовины: колёса проходят по своим рельсам. */}
+      <rect
+        x={-17}
+        y={-17}
+        width={34}
+        height={34}
+        rx={3}
+        fill={COLORS.bedEdge}
+        opacity={0.35}
+      />
+      <Tab x={-half} y={0} h={0} />
+      <Tab x={half} y={0} h={0} />
+      <Tab
+        x={-half * Math.cos((angle * Math.PI) / 180)}
+        y={-half * Math.sin((angle * Math.PI) / 180)}
+        h={angle}
+      />
+      <Tab
+        x={half * Math.cos((angle * Math.PI) / 180)}
+        y={half * Math.sin((angle * Math.PI) / 180)}
+        h={angle}
+      />
+    </>
+  );
+}
+
 function BridgeShape() {
   const L = MM.bridgeLength;
   const ties = [];
@@ -504,6 +598,21 @@ export function PieceShape({ kind, switchState = 0, selected }: PieceShapeProps)
                 strokeLinecap="round"
               />
             </>
+          ) : kind === 'crossing' ? (
+            <g stroke="#f2b705" strokeWidth={26} strokeLinecap="round">
+              <line
+                x1={-MM.crossingLeg}
+                y1={0}
+                x2={MM.crossingLeg}
+                y2={0}
+              />
+              <line
+                x1={-MM.crossingLeg * Math.cos((MM.crossingAngle * Math.PI) / 180)}
+                y1={-MM.crossingLeg * Math.sin((MM.crossingAngle * Math.PI) / 180)}
+                x2={MM.crossingLeg * Math.cos((MM.crossingAngle * Math.PI) / 180)}
+                y2={MM.crossingLeg * Math.sin((MM.crossingAngle * Math.PI) / 180)}
+              />
+            </g>
           ) : (
             <path
               d={
@@ -524,6 +633,7 @@ export function PieceShape({ kind, switchState = 0, selected }: PieceShapeProps)
       {kind === 'level' && <StraightShape level />}
       {kind === 'curve' && <CurveShape />}
       {kind === 'switch' && <SwitchShape state={switchState} />}
+      {kind === 'crossing' && <CrossingShape />}
       {kind === 'bridge' && <BridgeShape />}
     </g>
   );
@@ -536,6 +646,21 @@ export function HitPath({ kind }: { kind: PartKind }) {
       <g fill="none" stroke="transparent" strokeWidth={64} pointerEvents="stroke">
         <path d={polyline(arcPoints(0, MM.curveRadius, MM.curveRadius, -90, -60))} />
         <path d={polyline(arcPoints(0, -MM.curveRadius, MM.curveRadius, 60, 90))} />
+      </g>
+    );
+  }
+  if (kind === 'crossing') {
+    const c = Math.cos((MM.crossingAngle * Math.PI) / 180);
+    const s = Math.sin((MM.crossingAngle * Math.PI) / 180);
+    return (
+      <g fill="none" stroke="transparent" strokeWidth={64} pointerEvents="stroke">
+        <line x1={-MM.crossingLeg} y1={0} x2={MM.crossingLeg} y2={0} />
+        <line
+          x1={-MM.crossingLeg * c}
+          y1={-MM.crossingLeg * s}
+          x2={MM.crossingLeg * c}
+          y2={MM.crossingLeg * s}
+        />
       </g>
     );
   }
@@ -559,6 +684,7 @@ export const PART_ICON_VIEWBOX: Record<PartKind, string> = {
   level: '-22 -92 172 184',
   curve: '-16 -84 160 92',
   switch: '-16 -80 160 160',
+  crossing: '-72 -72 144 144',
   bridge: '-18 -56 430 112',
 };
 

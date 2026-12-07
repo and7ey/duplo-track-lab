@@ -32,11 +32,13 @@ const ru: Dict = {
   'inv.straight': 'Прямые',
   'inv.switch': 'Стрелки',
   'inv.level': 'Переезды',
+  'inv.crossing': 'Пересечения',
   'inv.bridge': 'Мосты',
   'inv.hint.curve': '30° · 12 штук = круг',
   'inv.hint.straight': '128 мм',
   'inv.hint.switch': 'Y-образные, ставятся парой',
   'inv.hint.level': 'по длине как прямая',
+  'inv.hint.crossing': 'X-образные, 60°',
   'inv.hint.bridge': '2 пандуса + 2 арки',
   'inv.add': 'Добавить',
   'inv.remove': 'Убрать',
@@ -85,16 +87,12 @@ const ru: Dict = {
   'stage.legend.straight': 'прямая',
   'stage.legend.switch': 'стрелка',
   'stage.legend.level': 'переезд',
+  'stage.legend.crossing': 'пересечение',
   'stage.legend.bridge': 'мост',
   'stage.length': '≈ {n} м пути',
   'stage.pieces': 'деталей: {n}',
   'stage.warn.bridge':
     'Мост ставится на прямую секцию из 8 прямых. Добавь прямые из набора 10872.',
-  'overpass.title': 'Мост может пройти над путём',
-  'overpass.text':
-    'В наборе есть мост и достаточно кривых/прямых для путепровода. Соберём трек, где мост проходит над нижней веткой?',
-  'overpass.button': 'Собрать путепровод',
-  'overpass.short': 'Путепровод',
 
   'repeat.simple.title': 'Это тот же овал',
   'repeat.simple.text':
@@ -156,8 +154,8 @@ const ru: Dict = {
   'facts.switchValue': '2 дуги по 30°',
   'facts.bridgeValue': '1024 мм · 4 детали',
   'facts.source':
-    'Геометрия сверена с обмерами duplo-schienen.de, onemetre.net и каталогом Trackplanner. Крестовые пересечения в этой версии не используются.',
-  'facts.crossings': 'Крестовые пересечения — в следующей версии.',
+    'Геометрия сверена с обмерами duplo-schienen.de, onemetre.net и каталогом Trackplanner.',
+  'facts.crossings': 'Пересечение 6376 — две прямые под 60°.',
 
   'footer.tm':
     'LEGO® и DUPLO® — товарные знаки LEGO Group. Этот сайт — неофициальный проект для маленьких машинистов и не связан с LEGO Group.',
@@ -190,6 +188,9 @@ const ru: Dict = {
   'unit.level.one': 'переезд',
   'unit.level.few': 'переезда',
   'unit.level.many': 'переездов',
+  'unit.crossing.one': 'пересечение',
+  'unit.crossing.few': 'пересечения',
+  'unit.crossing.many': 'пересечений',
   'unit.bridge.one': 'мост',
   'unit.bridge.few': 'моста',
   'unit.bridge.many': 'мостов',
@@ -211,6 +212,8 @@ const ru: Dict = {
     'Получилось {n} из {target} деталей — ближайший замкнутый трек из этого набора.',
   'gen.note.left':
     'Останется в коробке: {items} — трек замкнут, лишние детали не нужны.',
+  'gen.note.variety':
+    'Это одна из интересных форм для твоего набора: {n} из {target} деталей.',
   'gen.note.remaining': 'Не поместятся в эту форму: {items}.',
   'gen.note.gap':
     'Ветки проходят близко — проверь зазор на полу.',
@@ -224,6 +227,8 @@ const ru: Dict = {
     'Для стрелок в этой форме не хватает кривых: нужен разъезд на 16 кривых или двойная петля на 20 кривых.',
   'gen.note.overpassNoSwitches':
     'Путепровод использует 18 кривых, поэтому на разъезды кривых уже не остаётся.',
+  'gen.note.flex':
+    'Форма собирается с небольшим натягом ~{mm} мм на стыках — это нормально для пересечения 6376.',
   'gen.rec.curves': 'Для круга нужно ещё {n}.',
   'gen.rec.bridge':
     'Для моста нужно минимум 8 прямых подряд — добавь прямые из набора 10872.',
@@ -242,6 +247,10 @@ const ru: Dict = {
   'names.bridgeLoop': 'Мостовая петля',
   'names.bridgePassingLoop': 'Мост и разъезд',
   'names.overpass': 'Мост через путь',
+  'names.figureEight': 'Восьмёрка',
+  'names.crossingLoop': 'Петля с пересечением',
+  'names.clover': 'Тройная петля',
+  'names.doubleCrossover': 'Двойной перекрёсток',
 
   'date.today': 'сегодня, {time}',
   'date.yesterday': 'вчера, {time}',
@@ -266,11 +275,13 @@ const en: Dict = {
   'inv.straight': 'Straights',
   'inv.switch': 'Switches',
   'inv.level': 'Level crossings',
+  'inv.crossing': 'Crossings',
   'inv.bridge': 'Bridges',
   'inv.hint.curve': '30° · 12 make a circle',
   'inv.hint.straight': '128 mm',
   'inv.hint.switch': 'Y-shaped, used in pairs',
   'inv.hint.level': 'same length as a straight',
+  'inv.hint.crossing': 'X-shaped, 60°',
   'inv.hint.bridge': '2 ramps + 2 arches',
   'inv.add': 'Add',
   'inv.remove': 'Remove',
@@ -319,16 +330,12 @@ const en: Dict = {
   'stage.legend.straight': 'straight',
   'stage.legend.switch': 'switch',
   'stage.legend.level': 'level crossing',
+  'stage.legend.crossing': 'crossing',
   'stage.legend.bridge': 'bridge',
   'stage.length': '≈ {n} m of track',
   'stage.pieces': 'pieces: {n}',
   'stage.warn.bridge':
     'A bridge needs a straight section of 8 straights. Add the straights from set 10872.',
-  'overpass.title': 'The bridge can cross another track',
-  'overpass.text':
-    'You have a bridge and enough curves/straights to build an overpass. Shall we make a track where the bridge crosses the lower branch?',
-  'overpass.button': 'Build overpass',
-  'overpass.short': 'Overpass',
 
   'repeat.simple.title': 'It’s the same oval',
   'repeat.simple.text':
@@ -390,8 +397,8 @@ const en: Dict = {
   'facts.switchValue': 'two 30° arms',
   'facts.bridgeValue': '1024 mm · 4 pieces',
   'facts.source':
-    'Geometry checked against duplo-schienen.de, onemetre.net and the Trackplanner catalogue. Crossings are not used in this version.',
-  'facts.crossings': 'Crossings are planned for a future version.',
+    'Geometry checked against duplo-schienen.de, onemetre.net and the Trackplanner catalogue.',
+  'facts.crossings': 'Crossing 6376 — two straights at 60°.',
 
   'footer.tm':
     'LEGO® and DUPLO® are trademarks of the LEGO Group. This is an unofficial project for little drivers and is not affiliated with the LEGO Group.',
@@ -423,6 +430,9 @@ const en: Dict = {
   'unit.level.one': 'level crossing',
   'unit.level.few': 'level crossings',
   'unit.level.many': 'level crossings',
+  'unit.crossing.one': 'crossing',
+  'unit.crossing.few': 'crossings',
+  'unit.crossing.many': 'crossings',
   'unit.bridge.one': 'bridge',
   'unit.bridge.few': 'bridges',
   'unit.bridge.many': 'bridges',
@@ -444,6 +454,8 @@ const en: Dict = {
     'Built {n} of {target} pieces — the closest closed track from this set.',
   'gen.note.left':
     'Left in the box: {items} — the track is closed and does not need them.',
+  'gen.note.variety':
+    'One of the interesting shapes for your set: {n} of {target} pieces.',
   'gen.note.remaining': 'Do not fit into this shape: {items}.',
   'gen.note.gap': 'The branches pass close — check the gap on the floor.',
   'gen.note.over':
@@ -456,6 +468,8 @@ const en: Dict = {
     'There are not enough curves for switches in this shape: a passing loop needs 16 curves, a double loop needs 20.',
   'gen.note.overpassNoSwitches':
     'The overpass uses 18 curves, so there are no curves left for switch passing loops.',
+  'gen.note.flex':
+    'This shape is assembled with a small ~{mm} mm stretch at the joints — normal for crossing 6376.',
   'gen.rec.curves': 'A closed loop needs {n} more.',
   'gen.rec.bridge':
     'A bridge needs at least 8 straights in a row — add the straights from set 10872.',
@@ -474,6 +488,10 @@ const en: Dict = {
   'names.bridgeLoop': 'Bridge loop',
   'names.bridgePassingLoop': 'Bridge & passing loop',
   'names.overpass': 'Bridge overpass',
+  'names.figureEight': 'Figure eight',
+  'names.crossingLoop': 'Crossing loop',
+  'names.clover': 'Triple loop',
+  'names.doubleCrossover': 'Double crossover',
 
   'date.today': 'today, {time}',
   'date.yesterday': 'yesterday, {time}',
@@ -502,6 +520,7 @@ export type UnitKind =
   | 'straight'
   | 'switch'
   | 'level'
+  | 'crossing'
   | 'bridge'
   | 'lap';
 
@@ -530,6 +549,7 @@ export interface CountSet {
   curve: number;
   switch: number;
   level: number;
+  crossing?: number;
   bridge?: number;
 }
 
@@ -539,6 +559,9 @@ export function describeCounts(lang: Lang, counts: CountSet): string {
   if (counts.straight) bits.push(countUnit(lang, counts.straight, 'straight'));
   if (counts.switch) bits.push(countUnit(lang, counts.switch, 'switch'));
   if (counts.level) bits.push(countUnit(lang, counts.level, 'level'));
+  if (counts.crossing) {
+    bits.push(countUnit(lang, counts.crossing, 'crossing'));
+  }
   if (counts.bridge) {
     bits.push(
       `${countUnit(lang, counts.bridge, 'bridge')} (${countUnit(

@@ -282,16 +282,6 @@ p {
   opacity: 0.55;
 }
 
-.overpass-btn {
-  background: #eaf1fa;
-  border-color: #b9cee7;
-  color: #2c5688;
-}
-
-.overpass-btn:hover:not(:disabled) {
-  background: #dfeaf8;
-}
-
 .switch-toggle {
   display: inline-flex;
   align-items: center;
@@ -460,6 +450,7 @@ p {
 .dot.straight { background: #4d5666; }
 .dot.switch { background: var(--red); }
 .dot.level { background: #b99a63; }
+.dot.crossing { background: #6f7b8c; }
 .dot.bridge { background: #9c8f7c; }
 
 .stage-stats {
@@ -506,17 +497,6 @@ p {
   background: #fff8e4;
   border: 1px solid #ecd393;
   color: #6e5618;
-}
-
-.overpass-callout {
-  background: #eef4fb;
-  border: 1px solid #bcd2ec;
-  color: #26496e;
-}
-
-.overpass-callout .mini-btn.primary {
-  background: #2f5f8f;
-  border-color: #2f5f8f;
 }
 
 .selection-card {

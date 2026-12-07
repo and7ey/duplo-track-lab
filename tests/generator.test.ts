@@ -14,6 +14,7 @@ const inv = (partial: Partial<Inventory>): Inventory => ({
   curve: 0,
   switch: 0,
   level: 0,
+  crossing: 0,
   bridge: 0,
   ...partial,
 });
@@ -82,6 +83,7 @@ describe('generator', () => {
     const result = generateLayout({
       inventory: inv({ curve: 22, straight: 3, switch: 2, level: 1 }),
       fraction: 1,
+      variety: false,
       seed: 7,
       attempts: 900,
     });
@@ -186,6 +188,7 @@ describe('generator', () => {
       const result = generateLayout({
         inventory,
         fraction: 1,
+        variety: false,
         seed,
         attempts: 700,
       });
@@ -235,6 +238,24 @@ describe('generator', () => {
     expect(result.check.ok).toBe(true);
   });
 
+  it('builds a figure eight through a 60-degree crossing', () => {
+    const result = generateLayout({
+      inventory: inv({ curve: 24, straight: 2, crossing: 1 }),
+      fraction: 1,
+      variety: false,
+      seed: 41,
+      attempts: 400,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.nameKey).toBe('figureEight');
+    expect(result.layout.counts.crossing).toBe(1);
+    expect(result.layout.counts.curve).toBe(24);
+    expect(result.layout.counts.straight).toBe(2);
+    expect(result.layout.flexMm).toBeGreaterThan(0);
+    expect(result.check.ok).toBe(true);
+  });
+
   it('uses four switches when 20 curves allow two passing loops', () => {
     const result = generateLayout({
       inventory: inv({
@@ -244,6 +265,7 @@ describe('generator', () => {
         bridge: 4,
       }),
       fraction: 1,
+      variety: false,
       seed: 31,
       attempts: 700,
     });
@@ -285,6 +307,48 @@ describe('generator', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.missingCurves).toBe(2);
+  });
+
+  it('builds an overpass automatically when a bridge fits', () => {
+    const result = generateLayout({
+      inventory: inv({
+        curve: 20,
+        straight: 20,
+        switch: 20,
+        bridge: 4,
+      }),
+      fraction: 1,
+      seed: 51,
+      attempts: 600,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.nameKey).toBe('overpass');
+    expect(
+      countBridgeOverpasses(result.layout.pieces, result.layout.joints),
+    ).toBeGreaterThanOrEqual(1);
+    expect(result.check.ok).toBe(true);
+  });
+
+  it('rotates to a figure eight when the overpass was already used', () => {
+    const result = generateLayout({
+      inventory: inv({
+        curve: 24,
+        straight: 20,
+        switch: 20,
+        crossing: 1,
+        bridge: 4,
+      }),
+      fraction: 1,
+      nameKeyCounts: { overpass: 3 },
+      seed: 52,
+      attempts: 600,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.nameKey).toBe('figureEight');
+    expect(result.layout.counts.crossing).toBe(1);
+    expect(result.check.ok).toBe(true);
   });
 
   it('stays within inventory across many seeds', { timeout: 30000 }, () => {

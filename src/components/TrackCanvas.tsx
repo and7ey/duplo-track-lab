@@ -99,6 +99,8 @@ function pieceLabelPos(piece: PieceModel): Vec {
       return toWorld(piece, { x: 66, y: 8.6 });
     case 'switch':
       return toWorld(piece, { x: 54, y: 0 });
+    case 'crossing':
+      return toWorld(piece, { x: 0, y: 0 });
     default:
       return toWorld(piece, { x: 64, y: 0 });
   }
@@ -193,14 +195,29 @@ export function TrackCanvas({
   const noticeTimer = useRef(0);
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
-  const activeRoute = useMemo(
-    () =>
-      routeForSwitchStates(layout.pieces, layout.joints, {
-        piece: 0,
-        entry: layout.startEntry,
-      }),
-    [layout],
-  );
+  const activeRoute = useMemo(() => {
+    const initial = routeForSwitchStates(layout.pieces, layout.joints, {
+      piece: 0,
+      entry: layout.startEntry,
+    });
+    // Не паркуем поезд на пересечении или стрелке: начинаем цикл с
+    // обычной кривой/прямой на дальней стороне, чтобы было видно всю форму.
+    const mid = Math.floor(initial.route.length / 2);
+    const eligible = (tr: Traversal) => {
+      const kind = layout.pieces[tr.piece]?.kind;
+      return kind !== 'crossing' && kind !== 'switch';
+    };
+    let idx = initial.route.findIndex(
+      (tr, i) => i >= mid && eligible(tr),
+    );
+    if (idx < 0) idx = initial.route.findIndex(eligible);
+    if (idx <= 0) return initial;
+    const start = initial.route[idx];
+    return routeForSwitchStates(layout.pieces, layout.joints, {
+      piece: start.piece,
+      entry: start.from,
+    });
+  }, [layout]);
   const currentRef = useRef<CurrentTraversal | null>(null);
   const lastRouteRef = useRef<typeof activeRoute | null>(null);
   const pointers = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -267,7 +284,9 @@ export function TrackCanvas({
       currentRef.current = null;
       return;
     }
-    const cur = makeCurrentFromTraversal(first, 0.018);
+    // Ставим поезд в середину первой детали, чтобы он не закрывал
+    // пересечение или стрелку на стыке.
+    const cur = makeCurrentFromTraversal(first, 0.48);
     currentRef.current = cur;
     if (cur) applyCurrent(cur, cur.progress);
   };

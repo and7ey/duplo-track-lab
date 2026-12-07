@@ -29,6 +29,7 @@ function sameInventory(a: Inventory, b: Inventory): boolean {
     a.straight === b.straight &&
     a.switch === b.switch &&
     a.level === b.level &&
+    a.crossing === b.crossing &&
     a.bridge === b.bridge
   );
 }
@@ -52,6 +53,7 @@ export function InventoryPanel({
     inventory.curve +
     inventory.switch +
     inventory.level +
+    inventory.crossing +
     inventory.bridge * 4;
   const activePreset = PRESETS.find((p) => sameInventory(p.inventory, inventory));
   const index = Math.max(0, FRACTIONS.indexOf(fraction));
@@ -61,6 +63,11 @@ export function InventoryPanel({
     { key: 'straight', labelKey: 'inv.straight', hintKey: 'inv.hint.straight' },
     { key: 'switch', labelKey: 'inv.switch', hintKey: 'inv.hint.switch' },
     { key: 'level', labelKey: 'inv.level', hintKey: 'inv.hint.level' },
+    {
+      key: 'crossing',
+      labelKey: 'inv.crossing',
+      hintKey: 'inv.hint.crossing',
+    },
     { key: 'bridge', labelKey: 'inv.bridge', hintKey: 'inv.hint.bridge' },
   ];
 

@@ -48,6 +48,14 @@ export function traversalOptions(
     if (entry === 'l' || entry === 'r') return ['stem'];
     throw new Error(`Неизвестный порт стрелки: ${entry}`);
   }
+  if (piece.kind === 'crossing') {
+    // Пересечение проходится только «насквозь»: a↔b или c↔d.
+    if (entry === 'a') return ['b'];
+    if (entry === 'b') return ['a'];
+    if (entry === 'c') return ['d'];
+    if (entry === 'd') return ['c'];
+    throw new Error(`Неизвестный порт пересечения: ${entry}`);
+  }
   return [otherPort(piece.kind, entry)];
 }
 
@@ -697,11 +705,24 @@ export function nameKeyForLayout(
   bbox: BBox,
   laps: number,
 ): LayoutNameKey {
-  const counts = { straight: 0, curve: 0, switch: 0, level: 0, bridge: 0 };
+  const counts = {
+    straight: 0,
+    curve: 0,
+    switch: 0,
+    level: 0,
+    crossing: 0,
+    bridge: 0,
+  };
   for (const p of pieces) counts[p.kind] += 1;
   const w = bbox.maxX - bbox.minX;
   const h = bbox.maxY - bbox.minY;
   const aspect = Math.max(w, h) / Math.max(1, Math.min(w, h));
+  if (counts.crossing > 0) {
+    if (counts.switch >= 4) return 'doubleCrossover';
+    if (counts.curve >= 36) return 'clover';
+    if (counts.curve >= 24) return 'figureEight';
+    return 'crossingLoop';
+  }
   if (counts.bridge > 0) {
     if (counts.switch >= 2) return 'bridgePassingLoop';
     return 'bridgeLoop';
@@ -739,5 +760,6 @@ export const KIND_LABELS: Record<PartKind, string> = {
   curve: PARTS.curve.label,
   switch: PARTS.switch.label,
   level: PARTS.level.label,
+  crossing: PARTS.crossing.label,
   bridge: PARTS.bridge.label,
 };

@@ -15,7 +15,13 @@
  *     ветками на расстоянии 2·34.3 ≈ 68.6 мм.
  */
 
-export type PartKind = 'straight' | 'curve' | 'switch' | 'level' | 'bridge';
+export type PartKind =
+  | 'straight'
+  | 'curve'
+  | 'switch'
+  | 'level'
+  | 'crossing'
+  | 'bridge';
 
 export const MM = {
   straight: 128,
@@ -23,6 +29,9 @@ export const MM = {
   curveTurn: 30,
   curveLateral: 256 - 128 * Math.sqrt(3),
   trackWidth: 64,
+  /** Пересечение 6376: два отрезка по 128 мм, пересекающиеся по центру. */
+  crossingLeg: 64,
+  crossingAngle: 60,
   /** Комплект моста 6392+6393: 2 пандуса и 2 арки = 8 прямых. */
   bridgeLength: 1024,
   bridgeParts: 4,
@@ -95,6 +104,27 @@ export const PARTS: Record<PartKind, PartDef> = {
       { id: 'stem', x: 0, y: 0, h: 180 },
       { id: 'l', x: MM.straight, y: MM.curveLateral, h: MM.curveTurn },
       { id: 'r', x: MM.straight, y: -MM.curveLateral, h: -MM.curveTurn },
+    ],
+  },
+  crossing: {
+    kind: 'crossing',
+    label: 'пересечение',
+    plural: 'пересечения',
+    ports: [
+      { id: 'a', x: -MM.crossingLeg, y: 0, h: 180 },
+      { id: 'b', x: MM.crossingLeg, y: 0, h: 0 },
+      {
+        id: 'c',
+        x: -MM.crossingLeg * Math.cos((MM.crossingAngle * Math.PI) / 180),
+        y: -MM.crossingLeg * Math.sin((MM.crossingAngle * Math.PI) / 180),
+        h: 240,
+      },
+      {
+        id: 'd',
+        x: MM.crossingLeg * Math.cos((MM.crossingAngle * Math.PI) / 180),
+        y: MM.crossingLeg * Math.sin((MM.crossingAngle * Math.PI) / 180),
+        h: 60,
+      },
     ],
   },
   bridge: {
@@ -245,6 +275,22 @@ export function localPaths(kind: PartKind): LocalPath[] {
         { from: 'l', to: 'stem', points: [...left].reverse() },
         { from: 'stem', to: 'r', points: right },
         { from: 'r', to: 'stem', points: [...right].reverse() },
+      ];
+    }
+    case 'crossing': {
+      const a = PARTS.crossing.ports.find((p) => p.id === 'a')!;
+      const b = PARTS.crossing.ports.find((p) => p.id === 'b')!;
+      const c = PARTS.crossing.ports.find((p) => p.id === 'c')!;
+      const d = PARTS.crossing.ports.find((p) => p.id === 'd')!;
+      const p1 = { x: a.x, y: a.y };
+      const p2 = { x: b.x, y: b.y };
+      const p3 = { x: c.x, y: c.y };
+      const p4 = { x: d.x, y: d.y };
+      return [
+        { from: 'a', to: 'b', points: [p1, p2] },
+        { from: 'b', to: 'a', points: [p2, p1] },
+        { from: 'c', to: 'd', points: [p3, p4] },
+        { from: 'd', to: 'c', points: [p4, p3] },
       ];
     }
   }

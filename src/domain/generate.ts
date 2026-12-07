@@ -43,6 +43,10 @@ export interface GenerateOptions {
   lang?: Lang;
   /** Собрать именно путепровод, если он помещается. */
   preferOverpass?: boolean;
+  /** Сколько раз каждая форма уже встречалась в истории. */
+  nameKeyCounts?: Record<string, number>;
+  /** Ротация интересных семейств; можно отключить для строгой цели. */
+  variety?: boolean;
   seed?: number;
   attempts?: number;
 }
@@ -54,6 +58,8 @@ export interface GenerateSuccess {
   target: number;
   tries: number;
   usedSwitches: boolean;
+  /** Форма выбрана ротацией интересных семейств. */
+  varietyPick?: boolean;
   /** Форма уже была в истории или исчерпана (простой овал). */
   repeated: boolean;
   repeatKind?: 'history' | 'simple-oval';
@@ -185,6 +191,7 @@ interface Candidate {
   lenses: number;
   overpasses: number;
   startEntry: 'a' | 'stem';
+  flexMm?: number;
 }
 
 function totalOf(counts: Counts): number {
@@ -193,6 +200,7 @@ function totalOf(counts: Counts): number {
     counts.curve +
     counts.switch +
     counts.level +
+    counts.crossing +
     counts.bridge * 4
   );
 }
@@ -203,13 +211,19 @@ function exceedsInventory(counts: Counts, inv: Inventory): boolean {
     counts.curve > inv.curve ||
     counts.switch > inv.switch ||
     counts.level > inv.level ||
+    counts.crossing > (inv.crossing ?? 0) ||
     counts.bridge > inv.bridge
   );
 }
 
 function inventoryTotal(inv: Inventory): number {
   return (
-    inv.straight + inv.curve + inv.switch + inv.level + inv.bridge * 4
+    inv.straight +
+    inv.curve +
+    inv.switch +
+    inv.level +
+    (inv.crossing ?? 0) +
+    inv.bridge * 4
   );
 }
 
@@ -310,7 +324,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       inv.bridge > 0 && inv.straight + inv.level >= 8 && rng() < 0.7 ? 1 : 0;
     const switchGuess =
       maxLenses > 0 && rng() < 0.7
-        ? 2 * randInt(rng, 1, Math.min(maxLenses, 2))
+        ? 2 * randInt(rng, 1, maxLenses)
         : 0;
     const wantedHalf =
       (target - baseCurves - switchGuess) / 2 + bridgeGuess * 2;
@@ -510,6 +524,53 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     }
   }
 
+  // Восьмёрка через пересечение 6376: 24 кривые, 2 прямые, 1 пересечение.
+  // Измеренная геометрия даёт ~9,2 мм натяга на двух стыках.
+  if (inv.crossing >= 1 && inv.curve >= 24 && inv.straight + inv.level >= 2) {
+    tries++;
+    try {
+      const built = new LayoutBuilder().buildFigureEight();
+      const counts = countPieces(built.pieces);
+      if (!exceedsInventory(counts, inv)) {
+        const total = totalOf(counts);
+        const rawBox = layoutBBox(built.pieces);
+        if (rawBox.maxY - rawBox.minY > rawBox.maxX - rawBox.minX) {
+          rotatePieces(built.pieces, built.joints, 90);
+        }
+        if (
+          !hasLevelConflict(built.pieces, built.joints) &&
+          !hasCollisions(built.pieces, built.joints)
+        ) {
+          const fp = layoutFingerprint(built.pieces);
+          const bbox = layoutBBox(built.pieces);
+          const w = bbox.maxX - bbox.minX;
+          const h = bbox.maxY - bbox.minY;
+          const aspect = Math.max(w, h) / Math.max(1, Math.min(w, h));
+          let score = Math.abs(total - target) * 6;
+          if (total < target) score += (target - total) * 1.5;
+          score -= 4;
+          score += Math.max(0, aspect - 2.6) * 6;
+          if (avoid.has(fp)) score += 12;
+          score += rng() * 0.6;
+          consider({
+            build: built,
+            counts,
+            total,
+            fingerprint: fp,
+            nameKey: 'figureEight',
+            score,
+            lenses: 0,
+            overpasses: 0,
+            startEntry: 'a',
+            flexMm: 9.2,
+          });
+        }
+      }
+    } catch {
+      // Восьмёрка не помещается — пропускаем.
+    }
+  }
+
   // Двойная петля — отдельное семейство для случая «много кривых, нет прямых».
   if (inv.curve >= 20 && inv.switch >= 2) {
     tries++;
@@ -560,9 +621,55 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   // Полную проверку (маршрут, связность, зазоры) делаем только для лучших
   // кандидатов — так генерация остаётся быстрой.
   candidates.sort((a, b) => a.score - b.score);
+
+  // Ротация интересных семейств: путепровод, восьмёрка, двойная петля,
+  // разъезды. Выбираем семейство, которое реже всего встречалось в истории,
+  // но только если его размер не сильно выбивается из выбранной доли.
+  const familyPriority: Record<string, number> = {
+    overpass: 0,
+    figureEight: 1,
+    doubleLoop: 2,
+    doublePassingLoop: 3,
+    passingLoop: 4,
+  };
+  const usage = options.nameKeyCounts ?? {};
+  const sizeLimit = target * 1.35 + 4;
+  const interesting =
+    options.variety === false
+      ? []
+      : candidates.filter(
+          (c) =>
+            c.nameKey in familyPriority &&
+            c.total <= sizeLimit &&
+            options.fraction >= 0.5,
+        );
+  let preferred: Candidate | undefined;
+  if (interesting.length) {
+    preferred = interesting.reduce((best, cur) => {
+      const bk = usage[best.nameKey] ?? 0;
+      const ck = usage[cur.nameKey] ?? 0;
+      if (ck !== bk) return ck < bk ? cur : best;
+      const bp = familyPriority[best.nameKey] ?? 99;
+      const cp = familyPriority[cur.nameKey] ?? 99;
+      if (cp !== bp) return cp < bp ? cur : best;
+      return cur.score < best.score ? cur : best;
+    });
+  }
+  if (options.preferOverpass) {
+    const over = candidates.find((c) => c.overpasses > 0);
+    if (over) preferred = over;
+  }
+
+  const ordered = preferred
+    ? [
+        preferred,
+        ...candidates.filter((c) => c !== preferred),
+      ]
+    : candidates;
+
   let chosen: Candidate | null = null;
   let chosenCheck: LayoutCheck | null = null;
-  for (const candidate of candidates.slice(0, 24)) {
+  for (const candidate of ordered.slice(0, 32)) {
     const check = checkLayout(
       candidate.build.pieces,
       candidate.build.joints,
@@ -595,6 +702,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     name: layoutName(lang, chosen.nameKey, ''),
     nameKey: chosen.nameKey,
     overpasses: chosen.overpasses,
+    flexMm: chosen.flexMm,
     lapsToCover: chosenCheck.lapsToCover,
     startEntry: chosen.startEntry,
   };
@@ -618,7 +726,18 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   if (unusedBridges > 0) {
     unusedBits.push(countUnit(lang, unusedBridges, 'bridge'));
   }
-  if (chosen.total > target) {
+  const varietyPick =
+    !!preferred && preferred.nameKey !== candidates[0]?.nameKey;
+  if (varietyPick && chosen.total < target - 6) {
+    note = t(lang, 'gen.note.variety', {
+      n: chosen.total,
+      target,
+    });
+    if (unusedBits.length) {
+      note +=
+        ' ' + t(lang, 'gen.note.left', { items: unusedBits.join(', ') });
+    }
+  } else if (chosen.total > target) {
     note =
       target < 12
         ? t(lang, 'gen.note.min', { n: chosen.total })
@@ -649,8 +768,19 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     note = (note ? note + ' ' : '') + t(lang, 'gen.note.overpassNoSwitches');
   }
 
+  if (chosen.flexMm) {
+    const mm = Math.round(chosen.flexMm * 10) / 10;
+    note =
+      (note ? note + ' ' : '') + t(lang, 'gen.note.flex', { mm: String(mm) });
+  }
+
   const clearance = minimumClearance(chosen.build.pieces, chosen.build.joints);
-  if (chosen.overpasses === 0 && clearance < 65 && clearance > 0) {
+  if (
+    chosen.overpasses === 0 &&
+    !chosen.flexMm &&
+    clearance < 65 &&
+    clearance > 0
+  ) {
     note = (note ? note + ' ' : '') + t(lang, 'gen.note.gap');
   }
 
@@ -674,6 +804,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     target,
     tries,
     usedSwitches: chosen.counts.switch > 0,
+    varietyPick,
     repeated: !!repeatKind,
     repeatKind,
     note,
