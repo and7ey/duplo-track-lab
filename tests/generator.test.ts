@@ -443,7 +443,7 @@ describe('generator', () => {
     const keys: string[] = [];
     let firstSwitches = 0;
     let maxTotal = 0;
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       const result = generateLayout({
         inventory,
         fraction: 1,
@@ -462,7 +462,8 @@ describe('generator', () => {
       expect(result.check.ok, `check ${i}`).toBe(true);
     }
     expect(firstSwitches).toBe(18);
-    expect(keys).toContain('dodecagon');
+    expect(keys).toContain('triangleLoop');
+    expect(keys).toContain('squareLoop');
     expect(keys).toContain('hexLoop');
   }, 30000);
 
