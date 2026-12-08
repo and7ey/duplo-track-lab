@@ -4,6 +4,7 @@ import {
   expectedTarget,
   recommendation,
   type GenerateFailure,
+  type GenerateResult,
 } from './domain/generate';
 import { runSearch } from './domain/searchClient';
 import type { SearchProgress } from './domain/searchProgress';
@@ -86,6 +87,13 @@ export default function App() {
     useState<SearchProgress | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
   const startedAtRef = useRef(0);
+  const prefetchedRef = useRef<{
+    result: GenerateResult;
+    key: string;
+    historyLength: number;
+  } | null>(null);
+  const prefetchTokenRef = useRef(0);
+  const prefetchingRef = useRef(false);
   const [error, setError] = useState<GenerateFailure | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [repeat, setRepeat] = useState<'history' | 'simple-oval' | null>(null);
@@ -138,11 +146,118 @@ export default function App() {
     (!inventoryEquals(current.inventory, state.inventory) ||
       current.fraction !== state.fraction);
 
+  const searchKey = (
+    inventory: Inventory,
+    fraction: number,
+    only: boolean,
+  ) => `${JSON.stringify(inventory)}|${fraction}|${only}`;
+
+  const searchOptions = (
+    inventory: Inventory,
+    fraction: number,
+    history: LayoutRecord[],
+    only: boolean,
+    language: Lang,
+  ) => ({
+    inventory,
+    fraction,
+    avoid: recentFingerprints(history),
+    seen: historyFingerprints(history),
+    seenSimpleOval: hasSimpleOval(history),
+    nameKeyCounts: history.reduce<Record<string, number>>((acc, record) => {
+      const key = record.layout.nameKey ?? 'other';
+      acc[key] = (acc[key] ?? 0) + 1;
+      return acc;
+    }, {}),
+    maxSeenTotal: history.reduce(
+      (max, record) => Math.max(max, record.layout.total),
+      0,
+    ),
+    generalOnly: only,
+    lang: language,
+  });
+
+  const applyResult = (
+    result: GenerateResult,
+    inventory: Inventory,
+    fraction: number,
+  ): { history: LayoutRecord[] } | null => {
+    if (!result.ok) {
+      setRepeat(null);
+      setError(result);
+      return null;
+    }
+    const record = newRecord(inventory, fraction, result.layout);
+    const history = [record, ...state.history].slice(0, 48);
+    setState((s) => ({
+      ...s,
+      inventory,
+      fraction,
+      history: [record, ...s.history].slice(0, 48),
+      currentId: record.id,
+    }));
+    setError(null);
+    setNote(result.note ?? null);
+    setRepeat(result.repeatKind ?? null);
+    setPlaying(false);
+    setSelected(null);
+    setSearchProgress(null);
+    return { history };
+  };
+
+  const schedulePrefetch = (
+    inventory: Inventory,
+    fraction: number,
+    history: LayoutRecord[],
+    only: boolean,
+  ) => {
+    const token = ++prefetchTokenRef.current;
+    prefetchingRef.current = true;
+    prefetchedRef.current = null;
+    runSearch(searchOptions(inventory, fraction, history, only, lang))
+      .then((result) => {
+        if (token !== prefetchTokenRef.current) return;
+        if (result.ok) {
+          prefetchedRef.current = {
+            result,
+            key: searchKey(inventory, fraction, only),
+            historyLength: history.length,
+          };
+        }
+      })
+      .catch(() => {
+        // Фоновый прогрев не должен показывать ошибку пользователю.
+      })
+      .finally(() => {
+        if (token === prefetchTokenRef.current) {
+          prefetchingRef.current = false;
+        }
+      });
+  };
+
   const runGenerate = (
     inventory: Inventory = state.inventory,
     fraction: number = state.fraction,
   ) => {
     if (busyRef.current) return;
+    const key = searchKey(inventory, fraction, generalOnly);
+    const ready = prefetchedRef.current;
+    if (
+      ready &&
+      ready.key === key &&
+      ready.historyLength === state.history.length &&
+      ready.result.ok
+    ) {
+      prefetchedRef.current = null;
+      prefetchTokenRef.current++;
+      const applied = applyResult(ready.result, inventory, fraction);
+      if (applied) {
+        schedulePrefetch(inventory, fraction, applied.history, generalOnly);
+      }
+      return;
+    }
+    prefetchedRef.current = null;
+    prefetchTokenRef.current++;
     busyRef.current = true;
     setBusy(true);
     setError(null);
@@ -157,43 +272,18 @@ export default function App() {
     window.setTimeout(async () => {
       try {
         const result = await runSearch(
-          {
+          searchOptions(
             inventory,
             fraction,
-            avoid: recentFingerprints(state.history),
-            seen: historyFingerprints(state.history),
-            seenSimpleOval: hasSimpleOval(state.history),
-            nameKeyCounts: state.history.reduce<Record<string, number>>(
-              (acc, record) => {
-                const key = record.layout.nameKey ?? 'other';
-                acc[key] = (acc[key] ?? 0) + 1;
-                return acc;
-              },
-              {},
-            ),
-            maxSeenTotal: state.history.reduce(
-              (max, record) => Math.max(max, record.layout.total),
-              0,
-            ),
+            state.history,
             generalOnly,
             lang,
-          },
+          ),
           (progress) => setSearchProgress(progress),
         );
-        if (result.ok) {
-          const record = newRecord(inventory, fraction, result.layout);
-          setState((s) => ({
-            ...s,
-            inventory,
-            fraction,
-            history: [record, ...s.history].slice(0, 48),
-            currentId: record.id,
-          }));
-          setNote(result.note ?? null);
-          setRepeat(result.repeatKind ?? null);
-        } else {
-          setRepeat(null);
-          setError(result);
+        const applied = applyResult(result, inventory, fraction);
+        if (applied) {
+          schedulePrefetch(inventory, fraction, applied.history, generalOnly);
         }
       } catch (err) {
         setError({
@@ -217,6 +307,12 @@ export default function App() {
       }
     }, 40);
   };
+
+  // Смена инвентаря или режима делает фоновый прогрев недействительным.
+  useEffect(() => {
+    prefetchedRef.current = null;
+    prefetchTokenRef.current++;
+  }, [state.inventory, state.fraction, generalOnly]);
 
   useEffect(() => {
     if (initialised.current) return;

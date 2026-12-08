@@ -68,19 +68,6 @@ function placeWye(
   ];
 }
 
-function addStraights(
-  b: LayoutBuilder,
-  from: PortRef,
-  k: number,
-): PortRef {
-  let cur = from;
-  for (let i = 0; i < k; i++) {
-    const p = b.add('straight', cur, 'a');
-    cur = { piece: p.id, port: 'b' };
-  }
-  return cur;
-}
-
 function addBalloon(b: LayoutBuilder, wye: PortRef[]): void {
   let cur = wye[1];
   for (let i = 0; i < BALLOON_CURVES; i++) {
@@ -196,6 +183,7 @@ interface BuildState {
   targetWyes: number;
   maxWyes: number;
   loops: number;
+  bridges: number;
 }
 
 function snapshot(state: BuildState) {
@@ -239,7 +227,12 @@ function removeOpen(state: BuildState, ref: PortRef): void {
   }
 }
 
-function addWye(state: BuildState, from: PortRef | null, k: number): boolean {
+function addWye(
+  state: BuildState,
+  from: PortRef | null,
+  k: number,
+  wantBridge = false,
+): boolean {
   const snap = snapshot(state);
   const { b } = state;
   let x = 0;
@@ -251,7 +244,22 @@ function addWye(state: BuildState, from: PortRef | null, k: number): boolean {
     x = p.x + k * MM.straight * Math.cos((p.h * Math.PI) / 180);
     y = p.y + k * MM.straight * Math.sin((p.h * Math.PI) / 180);
     h = p.h;
-    cursor = addStraights(b, from, k);
+    const useBridge =
+      wantBridge && state.bridges < state.inv.bridge && k >= 8;
+    cursor = from;
+    let slot = 0;
+    while (slot < k) {
+      if (useBridge && slot === (k >= 9 ? 1 : 0)) {
+        const bridge = b.add('bridge', cursor, 'a');
+        cursor = { piece: bridge.id, port: 'b' };
+        state.bridges++;
+        slot += 8;
+      } else {
+        const piece = b.add('straight', cursor, 'a');
+        cursor = { piece: piece.id, port: 'b' };
+        slot++;
+      }
+    }
   }
   const stems = placeWye(b, x, y, h);
   if (cursor) {
@@ -304,7 +312,7 @@ function closeChord(state: BuildState): boolean {
   const { b, open, rng } = state;
   if (open.length < 2) return false;
   // Берём пару из разных развязок; несколько попыток.
-  for (let attempt = 0; attempt < 6; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     const i = Math.floor(rng() * open.length);
     let j = Math.floor(rng() * open.length);
     if (i === j) continue;
@@ -323,7 +331,7 @@ function closeChord(state: BuildState): boolean {
       maxStraights: 20,
       slop: 8,
       nodeLimit: 120000,
-      deadline: Math.min(state.deadline, Date.now() + 600),
+      deadline: Math.min(state.deadline, Date.now() + 400),
     });
     if (!path) continue;
     const curveCount = path.filter((s) => s !== 'S').length;
@@ -355,6 +363,104 @@ function build(inv: Inventory, seed: number, deadline: number): WyeSolution | nu
   const b = new LayoutBuilder();
   const stems = placeWye(b, 0, 0, 0);
   const maxWyes = Math.max(4, Math.floor(inv.switch / 3));
+  const targetWyes = Math.min(randInt(rng, 4, 7), maxWyes);
+  const state: BuildState = {
+    b,
+    inv,
+    wyes: [
+      {
+        stems,
+        open: new Set([
+          portKey(stems[0]),
+          portKey(stems[1]),
+          portKey(stems[2]),
+        ]),
+      },
+    ],
+    open: [stems[0], stems[1], stems[2]],
+    rng,
+    deadline,
+    targetWyes,
+    maxWyes,
+    loops: 0,
+    bridges: 0,
+  };
+
+  // Фаза 1: редкое дерево. Петель пока не ставим — оставляем порты
+  // для хорд, чтобы получить циклы через несколько развязок.
+  let guard = 0;
+  while (
+    state.wyes.length < targetWyes &&
+    Date.now() < deadline &&
+    guard++ < 60
+  ) {
+    let grown = false;
+    for (let attempt = 0; attempt < 12 && !grown; attempt++) {
+      if (!state.open.length) break;
+      const from = state.open[randInt(rng, 0, state.open.length - 1)];
+      const k = randInt(rng, 3, 9);
+      if (!canAfford(state, inv, { switches: 3, straights: k })) break;
+      grown = addWye(state, from, k, rng() < 0.3);
+    }
+    if (!grown) break;
+  }
+
+  // Фаза 2: закрываем порты. Сначала хорды (циклы через ветки),
+  // потом петли, в крайнем случае — ещё одна развязка.
+  guard = 0;
+  while (state.open.length > 0 && Date.now() < deadline && guard++ < 120) {
+    if (state.open.length >= 4 && closeChord(state)) continue;
+    if (closeLoop(state)) continue;
+    if (state.open.length >= 2 && closeChord(state)) continue;
+    if (state.wyes.length < maxWyes) {
+      const from = state.open[randInt(rng, 0, state.open.length - 1)];
+      const k = randInt(rng, 2, 6);
+      if (
+        canAfford(state, inv, { switches: 3, straights: k }) &&
+        addWye(state, from, k, false)
+      ) {
+        continue;
+      }
+    }
+    break;
+  }
+
+  if (state.open.length !== 0) return null;
+  if (state.wyes.length < 4) return null;
+  applyLevels(b, inv, rng);
+  const check = checkLayout(b.pieces, b.joints, { piece: 0, entry: 'stem' });
+  if (!check.ok) return null;
+  if (hasCollisions(b.pieces, b.joints)) return null;
+  const counts = usedPieces(b.pieces);
+  if (exceeds(counts, inv)) return null;
+
+  return {
+    pieces: b.pieces,
+    joints: b.joints,
+    counts,
+    total: totalOf(counts),
+    fingerprint: layoutFingerprint(b.pieces),
+    check,
+    wyes: state.wyes.length,
+    balloons: state.loops,
+    mode: 'random',
+    builds: 1,
+  };
+}
+
+/**
+ * Плотный рост: петли и хорды добавляются по ходу, а не после дерева.
+ * Нужен как страховка для seed'ов, где разреженная фаза не закрывается.
+ */
+function buildDense(
+  inv: Inventory,
+  seed: number,
+  deadline: number,
+): WyeSolution | null {
+  const rng = makeRng(seed);
+  const b = new LayoutBuilder();
+  const stems = placeWye(b, 0, 0, 0);
+  const maxWyes = Math.max(4, Math.floor(inv.switch / 3));
   const state: BuildState = {
     b,
     inv,
@@ -374,6 +480,7 @@ function build(inv: Inventory, seed: number, deadline: number): WyeSolution | nu
     targetWyes: Math.min(randInt(rng, 4, 6), maxWyes),
     maxWyes,
     loops: 0,
+    bridges: 0,
   };
 
   let guard = 0;
@@ -382,25 +489,33 @@ function build(inv: Inventory, seed: number, deadline: number): WyeSolution | nu
     const overTarget = state.wyes.length >= state.targetWyes;
     const roll = rng();
 
-    // Когда цель по числу развязок достигнута — сначала закрываем порты.
     if (overTarget || !canGrow) {
       if (roll < 0.45 && closeLoop(state)) continue;
       if (closeChord(state)) continue;
       if (closeLoop(state)) continue;
-      if (canGrow && addWye(state, state.open[randInt(rng, 0, state.open.length - 1)], randInt(rng, 2, 5))) continue;
+      if (
+        canGrow &&
+        addWye(
+          state,
+          state.open[randInt(rng, 0, state.open.length - 1)],
+          randInt(rng, 2, 5),
+          rng() < 0.25,
+        )
+      ) {
+        continue;
+      }
       break;
     }
 
     if (roll < 0.28 && closeLoop(state)) continue;
     if (roll < 0.62 && closeChord(state)) continue;
 
-    // Иначе растим новую развязку.
     let grown = false;
     for (let attempt = 0; attempt < 6 && !grown; attempt++) {
       const from = state.open[randInt(rng, 0, state.open.length - 1)];
       const k = randInt(rng, 2, 7);
       if (!canAfford(state, inv, { switches: 3, straights: k })) break;
-      grown = addWye(state, from, k);
+      grown = addWye(state, from, k, rng() < 0.25);
     }
     if (!grown) {
       if (closeChord(state)) continue;
@@ -445,7 +560,16 @@ export function solveRandomGraph(
   let attempt = 0;
   while (Date.now() < deadline && out.length < 4) {
     attempt++;
-    const solution = build(inv, seed + attempt * 7919, deadline);
+    const attemptSeed = seed + attempt * 7919;
+    const remaining = deadline - Date.now();
+    const slice = Math.min(
+      deadline,
+      Date.now() + Math.max(1200, Math.floor(remaining / 2)),
+    );
+    const solution =
+      attempt % 2 === 1
+        ? build(inv, attemptSeed, slice)
+        : buildDense(inv, attemptSeed, slice);
     if (!solution) continue;
     if (seen.has(solution.fingerprint)) continue;
     seen.add(solution.fingerprint);

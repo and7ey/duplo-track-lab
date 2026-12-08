@@ -33,7 +33,7 @@ describe('free port-growth graph engine', () => {
     const fingerprints = new Set<string>();
     const signatures = new Set<string>();
     for (let seed = 1; seed <= 4; seed++) {
-      for (const solution of solveRandomGraph(big, seed, 2600)) {
+      for (const solution of solveRandomGraph(big, seed, 5000)) {
         fingerprints.add(solution.fingerprint);
         signatures.add(
           `${solution.wyes}:${solution.balloons}:${solution.counts.switch}:${solution.counts.curve}:${solution.counts.level}`,
