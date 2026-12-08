@@ -56,10 +56,11 @@ describe('three-way wye tree engine', () => {
 
   it('varies the structure between consecutive generations', () => {
     const counts = new Set<number>();
-    const sequence: number[] = [];
     const fingerprints = new Set<string>();
     const avoid = new Set<string>();
-    for (let i = 0; i < 8; i++) {
+    let hasRing = false;
+    let hasTree = false;
+    for (let i = 0; i < 10; i++) {
       const result = generateLayout({
         inventory: big,
         fraction: 1,
@@ -71,15 +72,20 @@ describe('three-way wye tree engine', () => {
       if (!result.ok) return;
       expect(result.layout.solverKind).toBe('wye');
       counts.add(result.layout.counts.switch);
-      sequence.push(result.layout.counts.switch);
       fingerprints.add(result.layout.fingerprint);
+      if (
+        result.layout.counts.bridge === 0 &&
+        result.layout.counts.switch >= 18
+      ) {
+        hasRing = true;
+      }
+      if (result.layout.counts.bridge >= 1) hasTree = true;
       avoid.add(result.layout.fingerprint);
     }
     expect(counts.size).toBeGreaterThanOrEqual(3);
-    expect(fingerprints.size).toBeGreaterThanOrEqual(5);
-    for (let i = 1; i < sequence.length; i++) {
-      expect(sequence[i]).not.toBe(sequence[i - 1]);
-    }
+    expect(fingerprints.size).toBeGreaterThanOrEqual(6);
+    expect(hasRing).toBe(true);
+    expect(hasTree).toBe(true);
   }, 60000);
 
   it('is selected by general-only generation', () => {

@@ -224,7 +224,7 @@ const ru: Dict = {
   'gen.note.graph':
     'Сеть собрана инкрементальной вставкой разъездов в замкнутую базу: много развилок, а не готовый шаблон.',
   'gen.note.wye':
-    'Сеть собрана из трёхходовых развязок (по три стрелки) и разворотных петель: дерево веток, а не готовая форма.',
+    'Сеть собрана из трёхходовых развязок: деревья, кольца, хорды и разворотные петли, а не готовая форма.',
   'gen.error.generic.title': 'Не получилось собрать трек.',
   'gen.error.generic.advice':
     'Попробуй изменить количество деталей или нажать «Собрать другой трек».',
@@ -501,7 +501,7 @@ const en: Dict = {
   'gen.note.graph':
     'This network was built by incrementally inserting passing loops into a closed base, not from a ready template.',
   'gen.note.wye':
-    'This network is built from three-way switch junctions (three switches each) and turning loops: a branching tree, not a fixed shape.',
+    'This network is built from three-way switch junctions: trees, rings, chords and turning loops, not a fixed shape.',
   'gen.error.generic.title': 'Could not build the track.',
   'gen.error.generic.advice':
     'Try changing the number of pieces or press “Build another track”.',

@@ -22,6 +22,7 @@ import { solveMatching, type MatchingSolution } from './matchingSolver';
 import { solveTheta } from './thetaSolver';
 import { solveGraphRewrite } from './graphRewrite';
 import { solveWyeGraph } from './wyeTree';
+import { solveRingGraph } from './wyeRing';
 import type {
   SearchFamily,
   SearchPhase,
@@ -365,16 +366,9 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
   };
 
   let wyeFound = false;
-  if (inv.switch >= 12 && inv.curve >= 30) {
+  if (inv.switch >= 12 && inv.curve >= 24) {
     const wyePicks: GeneralPick[] = [];
-    for (let i = 0; i < 2; i++) {
-      if (Date.now() > deadline) break;
-      tries++;
-      const solutions = solveWyeGraph(
-        inv,
-        (options.seed ?? baseSeed) + i * 104729,
-        1800,
-      );
+    const collect = (solutions: ReturnType<typeof solveWyeGraph>) => {
       for (const solution of solutions) {
         wyePicks.push({
           pieces: solution.pieces,
@@ -390,6 +384,32 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
           wyeWyes: solution.wyes,
           wyeMode: solution.mode,
         });
+      }
+    };
+    if (inv.switch >= 12 && inv.curve >= 30) {
+      for (let i = 0; i < 2; i++) {
+        if (Date.now() > deadline) break;
+        tries++;
+        collect(
+          solveWyeGraph(
+            inv,
+            (options.seed ?? baseSeed) + i * 104729,
+            1800,
+          ),
+        );
+      }
+    }
+    if (inv.switch >= 18 && inv.curve >= 24) {
+      for (let i = 0; i < 2; i++) {
+        if (Date.now() > deadline) break;
+        tries++;
+        collect(
+          solveRingGraph(
+            inv,
+            (options.seed ?? baseSeed) + i * 15485863,
+            1400,
+          ),
+        );
       }
     }
     if (wyePicks.length) {

@@ -56,8 +56,8 @@ export interface WyeSolution {
   wyes: number;
   /** Сколько разворотных петель. */
   balloons: number;
-  /** Корень с тремя ветками или цепочка с одной веткой и петлёй. */
-  mode: WyeRootMode;
+  /** Тип структуры: bush, chain или ring… */
+  mode: string;
   builds: number;
 }
 
