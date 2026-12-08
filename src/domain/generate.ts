@@ -979,8 +979,8 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
 
   // Общий open-port matching: A* пути между всеми открытыми портами.
   if (
-    inv.crossing >= 1 &&
     inv.switch >= 2 &&
+    (inv.crossing >= 1 || inv.straight >= 1) &&
     (options.usePortSolver ?? options.variety !== false)
   ) {
     tries++;
@@ -1026,18 +1026,21 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
         counts: matched.counts,
         total: matched.total,
         fingerprint: fp,
-        nameKey: nameKeyForLayout(
-          matched.pieces,
-          layoutBBox(matched.pieces),
-          1,
-        ),
+        nameKey:
+          matched.counts.crossing > 0
+            ? nameKeyForLayout(
+                matched.pieces,
+                layoutBBox(matched.pieces),
+                1,
+              )
+            : 'switchWeb',
         score,
         lenses: Math.floor(matched.counts.switch / 2),
         overpasses: countBridgeOverpasses(
           matched.pieces,
           matched.joints,
         ),
-        startEntry: 'a',
+        startEntry: matched.startEntry,
         flexMm: matched.counts.crossing > 0 ? 9.2 : undefined,
         solver: true,
         solverKind: 'port',
@@ -1243,10 +1246,15 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       best.matching !== cur.matching &&
       (best.matching || cur.matching)
     ) {
-      const diff = Math.abs(
-        Math.abs(best.total - target) - Math.abs(cur.total - target),
-      );
-      if (diff <= 60) return cur.matching ? cur : best;
+      const matched = best.matching ? best : cur;
+      // Приоритет matching над шаблонами оставляем для сетей с
+      // пересечением; для сетей только из стрелок пусть решает ротация.
+      if (matched.counts.crossing > 0) {
+        const diff = Math.abs(
+          Math.abs(best.total - target) - Math.abs(cur.total - target),
+        );
+        if (diff <= 60) return cur.matching ? cur : best;
+      }
     }
     // Тету с общим участком предпочитаем другим формам с тем же числом
     // стрелок, если она не проигрывает по количеству больше чем на 30 деталей.

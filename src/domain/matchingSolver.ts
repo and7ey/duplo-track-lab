@@ -31,6 +31,8 @@ export interface MatchingSolution {
     bridge: number;
   };
   total: number;
+  /** С какого порта начинается проверка маршрута. */
+  startEntry: 'a' | 'stem';
 }
 
 const CELL = 64;
@@ -143,10 +145,11 @@ function matching(
   debug = false,
   attempt = 0,
   onStep?: MatchingStepHandler,
+  start: { piece: number; entry: string } = { piece: 0, entry: 'a' },
 ): boolean {
   if (Date.now() > deadline) return false;
   if (open.length === 0) {
-    const ok = checkLayout(b.pieces, b.joints, { piece: 0, entry: 'a' }).ok;
+    const ok = checkLayout(b.pieces, b.joints, start).ok;
     if (debug) console.log('complete check', ok);
     if (ok && onStep) onStep(stepOf(b, [], used, attempt, 'check'));
     return ok;
@@ -206,6 +209,7 @@ function matching(
           debug,
           attempt,
           onStep,
+          start,
         )
       ) {
         return true;
@@ -226,6 +230,7 @@ function greedyMatching(
   rng: () => number,
   attempt = 0,
   onStep?: MatchingStepHandler,
+  start: { piece: number; entry: string } = { piece: 0, entry: 'a' },
 ): boolean {
   let open = [...startOpen];
   let used = { ...startUsed };
@@ -288,7 +293,7 @@ function greedyMatching(
     }
     if (!connected) return false;
   }
-  const ok = checkLayout(b.pieces, b.joints, { piece: 0, entry: 'a' }).ok;
+  const ok = checkLayout(b.pieces, b.joints, start).ok;
   if (ok && onStep) onStep(stepOf(b, [], used, attempt, 'check'));
   return ok;
 }
@@ -304,7 +309,7 @@ function counts(pieces: LayoutBuilder['pieces']) {
   };
 }
 
-export function solveMatching(
+function solveCrossingMatching(
   inv: Inventory,
   seed = 1,
   timeBudgetMs = 15000,
@@ -454,8 +459,164 @@ export function solveMatching(
           c.level +
           c.crossing +
           c.bridge * 4,
+        startEntry: 'a',
       };
     }
   }
   return null;
+}
+
+/**
+ * Сеть без пересечения: начинаем с одной стрелки, пристёгиваем остальные
+ * (иногда встык — стрелка сразу за стрелкой), затем A* замыкает все
+ * открытые порты. Это не фиксированная форма: конкретные ветки и хорды
+ * выбирает matching.
+ */
+function solveSwitchNetwork(
+  inv: Inventory,
+  seed: number,
+  timeBudgetMs: number,
+  onStep?: MatchingStepHandler,
+): MatchingSolution | null {
+  if (inv.switch < 2) return null;
+  let state = seed >>> 0;
+  const rng = () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+  const deadline = Date.now() + timeBudgetMs;
+  // Открытых портов у сети из s стрелок: 3 + (s-1) = s+2.
+  // Держим тот же потолок 8, что и для crossing-matching.
+  const scales = [2, 4, 6].filter(
+    (s) => s <= inv.switch && s + 2 <= 8,
+  );
+  if (!scales.length) return null;
+  const slice = Math.max(
+    700,
+    Math.floor(timeBudgetMs / scales.length),
+  );
+
+  for (let attempt = 0; attempt < 24; attempt++) {
+    if (Date.now() > deadline) break;
+    const scale = scales[attempt % scales.length];
+    const b = new LayoutBuilder();
+    const first = b.add('switch', null, 'stem');
+    let open: PortRef[] = [
+      { piece: first.id, port: 'stem' },
+      { piece: first.id, port: 'l' },
+      { piece: first.id, port: 'r' },
+    ];
+    const used = usedOf();
+    used.switch = 1;
+    if (onStep) onStep(stepOf(b, open, used, attempt, 'seed'));
+    let ok = true;
+
+    for (let i = 1; i < scale; i++) {
+      if (Date.now() > deadline) {
+        ok = false;
+        break;
+      }
+      const attach = open[Math.floor(rng() * open.length)];
+      // Каждый второй раз ставим стрелку встык, чтобы получать цепочки
+      // «стрелка сразу за стрелкой», а не только длинные дуги.
+      const n =
+        i === 1 && attempt % 2 === 0 ? 0 : Math.floor(rng() * 4);
+      const path: Step[] = [];
+      let pose = b.portPose(attach);
+      for (let k = 0; k < n; k++) {
+        const step: Step =
+          rng() < 0.5 ? 'S' : rng() < 0.5 ? 'L' : 'R';
+        path.push(step);
+        pose = stepPose(pose, step);
+      }
+      const res = addPath(b, open, used, inv, attach, path);
+      if (!res) {
+        ok = false;
+        break;
+      }
+      const piece = b.add('switch', res.end, 'stem');
+      used.switch++;
+      open = [
+        ...res.open,
+        { piece: piece.id, port: 'l' },
+        { piece: piece.id, port: 'r' },
+      ];
+      if (hasCollisions(b.pieces, b.joints)) {
+        ok = false;
+        break;
+      }
+      if (onStep) onStep(stepOf(b, open, used, attempt, 'attach'));
+    }
+    if (!ok || open.length % 2 !== 0) continue;
+
+    const scaleDeadline = Math.min(deadline, Date.now() + slice);
+    const start = { piece: first.id, entry: 'stem' };
+    const solved =
+      open.length > 6
+        ? greedyMatching(
+            b,
+            open,
+            used,
+            inv,
+            scaleDeadline,
+            rng,
+            attempt,
+            onStep,
+            start,
+          )
+        : matching(
+            b,
+            open,
+            used,
+            inv,
+            scaleDeadline,
+            0,
+            false,
+            attempt,
+            onStep,
+            start,
+          );
+    if (solved) {
+      const c = counts(b.pieces);
+      return {
+        pieces: b.pieces,
+        joints: b.joints,
+        counts: c,
+        total:
+          c.straight +
+          c.curve +
+          c.switch +
+          c.level +
+          c.crossing +
+          c.bridge * 4,
+        startEntry: 'stem',
+      };
+    }
+  }
+  return null;
+}
+
+export function solveMatching(
+  inv: Inventory,
+  seed = 1,
+  timeBudgetMs = 15000,
+  debug = false,
+  onStep?: MatchingStepHandler,
+): MatchingSolution | null {
+  if (inv.switch < 2) return null;
+  if (inv.crossing > 0) {
+    return solveCrossingMatching(
+      inv,
+      seed,
+      Math.max(1200, Math.floor(timeBudgetMs * 0.7)),
+      debug,
+      onStep,
+    );
+  }
+  return solveSwitchNetwork(
+    inv,
+    seed ^ 0x9e3779b9,
+    Math.max(1200, Math.floor(timeBudgetMs * 0.5)),
+    onStep,
+  );
 }
