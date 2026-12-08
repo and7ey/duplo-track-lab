@@ -237,6 +237,8 @@ const ru: Dict = {
     'Сеть с X-пересечением; замыкание с измеренным натягом {mm} мм, затем проверка маршрута поезда.',
   'gen.note.bridge3d':
     'Точная 3D-сеть: пандусы и арки в ℚ(√2,√3), вершина моста 76.8 мм, все стыки и маршрут проверены.',
+  'gen.note.reverse':
+    'Сеть собрана обратным решателем: обязательства по развязкам разобраны до полного замыкания, затем план уложен точными деталями.',
   'gen.error.generic.title': 'Не получилось собрать трек.',
   'gen.error.generic.advice':
     'Попробуй изменить количество деталей или нажать «Собрать другой трек».',
@@ -526,6 +528,8 @@ const en: Dict = {
     'Network with an X-crossing; closure uses a measured {mm} mm forced fit, then train-route checks.',
   'gen.note.bridge3d':
     'Exact 3D network: ramps and arches in ℚ(√2,√3), bridge crest 76.8 mm, all joints and the train route verified.',
+  'gen.note.reverse':
+    'Built by the reverse solver: junction obligations were decomposed to a full closure, then the plan was laid out with exact pieces.',
   'gen.error.generic.title': 'Could not build the track.',
   'gen.error.generic.advice':
     'Try changing the number of pieces or press “Build another track”.',

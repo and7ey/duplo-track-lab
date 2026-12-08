@@ -592,7 +592,7 @@ export function solveNetworkDfs(
       open.length <= 6 &&
       Date.now() <= deadline
     ) {
-      const reversePorts: ReversePort[] = open.map((p) => {
+      const reversePorts: ReversePort[] = open.map((p, id) => {
         const wyeIndex = wyes.findIndex(
           (w) =>
             key(w.node.stems.b) === key(p) || key(w.node.stems.c) === key(p),
@@ -603,6 +603,7 @@ export function solveNetworkDfs(
           role = key(wye.node.stems.b) === key(p) ? 'b' : 'c';
         }
         return {
+          id,
           pose: layout.port(p.piece, p.port),
           ...(wyeIndex >= 0 ? { wye: wyeIndex } : {}),
           ...(role ? { role } : {}),

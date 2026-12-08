@@ -67,29 +67,32 @@ describe('reverse junction solver', () => {
 
     expect(reverseClosureFeasible([], inv({})).status).toBe('closed');
     expect(
-      reverseClosureFeasible([{ pose: a }, { pose: mating }], inv({})).status,
+      reverseClosureFeasible(
+        [{ id: 0, pose: a }, { id: 1, pose: mating }],
+        inv({}),
+      ).status,
     ).toBe('closed');
     expect(
       reverseClosureFeasible(
-        [{ pose: a }, { pose: straightEnd }],
+        [{ id: 0, pose: a }, { id: 1, pose: straightEnd }],
         inv({ straight: 1 }),
       ).status,
     ).toBe('closed');
     expect(
       reverseClosureFeasible(
-        [{ pose: a }, { pose: straightEnd }],
+        [{ id: 0, pose: a }, { id: 1, pose: straightEnd }],
         inv({ straight: 0 }),
       ).status,
     ).toBe('impossible');
     expect(
       reverseClosureFeasible(
-        [{ pose: a }],
+        [{ id: 0, pose: a }],
         inv({ switch: 3, straight: 2, curve: 10 }),
       ).status,
     ).toBe('closed');
     expect(
       reverseClosureFeasible(
-        [{ pose: a }],
+        [{ id: 0, pose: a }],
         inv({ switch: 3, straight: 2, curve: 9 }),
       ).status,
     ).toBe('impossible');

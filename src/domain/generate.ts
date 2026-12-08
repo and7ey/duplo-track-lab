@@ -28,6 +28,7 @@ import { solveRandomGraph } from './randomGraph';
 import { pickLoopNearTarget, loopItems } from './loopLibrary';
 import { pickGalleryLayout } from './gallery';
 import { solveV2Many, solveV2BridgeLayout } from '../engine/wye';
+import { synthesizeReverse } from '../engine/reverseBuild';
 import { solveNetworkDfs } from '../engine/networkDfs';
 import { solveCrossingNetworks } from '../engine/crossing';
 import type {
@@ -85,6 +86,8 @@ export interface GenerateOptions {
   forceBridge?: boolean;
   /** Включить полный обратный решатель по развязкам. */
   reverseJunctions?: boolean;
+  /** Собрать трек обратным синтезом по плану развязок. */
+  reverseSynthesis?: boolean;
   /** Колбэк реального прогресса: снимки собираемой сети. */
   onProgress?: SearchProgressHandler;
   /** Только общий поиск по портам, без шаблонных семейств. */
@@ -346,6 +349,56 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
   // Seed привязан к числу треков в истории: каждая следующая генерация
   // начинает с другого места, поэтому формы чередуются, а не повторяются.
   const baseSeed = options.seed ?? historyCount + 1;
+  if (options.reverseSynthesis) {
+    const synth = synthesizeReverse(
+      {
+        switch: inv.switch,
+        curve: inv.curve,
+        straight: inv.straight + inv.level,
+        crossing: inv.crossing,
+      },
+      {
+        root: 'wye',
+        minSwitches: 0,
+        maxNodes: 50000,
+        timeMs: Math.min(2500, options.matchingTimeBudgetMs ?? 2500),
+        horizon: 10,
+        seed: baseSeed,
+      },
+    );
+    if (synth) {
+      const bbox = layoutBBox(synth.pieces);
+      const layout: LayoutModel = {
+        pieces: synth.pieces,
+        joints: synth.joints,
+        counts: synth.counts,
+        total: synth.total,
+        bbox,
+        fingerprint: synth.fingerprint,
+        name: layoutName(lang, 'switchWeb', ''),
+        nameKey: 'switchWeb',
+        overpasses: 0,
+        source: 'solver',
+        solverKind: 'v2',
+        matching: false,
+        lapsToCover: synth.check.lapsToCover,
+        startEntry: 'stem',
+      };
+      return {
+        ok: true,
+        layout,
+        check: synth.check,
+        target,
+        tries: synth.nodes,
+        usedSwitches: synth.counts.switch > 0,
+        repeated: options.seen?.has(synth.fingerprint) ?? false,
+        repeatKind: options.seen?.has(synth.fingerprint)
+          ? 'history'
+          : undefined,
+        note: t(lang, 'gen.note.reverse'),
+      };
+    }
+  }
   const dfsSolutions =
     inv.switch >= 12 && inv.curve >= 30
       ? solveNetworkDfs(inv, {

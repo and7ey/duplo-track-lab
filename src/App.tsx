@@ -184,6 +184,9 @@ export default function App() {
     reverseJunctions:
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).has('reverse'),
+    reverseSynthesis:
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).has('synth'),
     lang: language,
   });
 
