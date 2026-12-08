@@ -307,6 +307,12 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     };
   }
   const avoid = options.avoid ?? new Set<string>();
+  const historyCount = Object.values(
+    options.nameKeyCounts ?? {},
+  ).reduce((sum, n) => sum + n, 0);
+  // Seed привязан к числу треков в истории: каждая следующая генерация
+  // начинает с другого места, поэтому формы чередуются, а не повторяются.
+  const baseSeed = options.seed ?? historyCount + 1;
   // Для больших наборов с мостами/переездами сначала запускаем rewrite:
   // switch-matching упирается в 8 портов и не использует эти детали.
   const heavy =
@@ -315,7 +321,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     inventoryTotal(inv) >= 100;
   const deadline =
     Date.now() +
-    Math.max(3000, options.matchingTimeBudgetMs ?? (heavy ? 7000 : 4500));
+    Math.max(3000, options.matchingTimeBudgetMs ?? (heavy ? 10000 : 4500));
 
   interface GeneralPick {
     pieces: MatchingSolution['pieces'];
@@ -356,7 +362,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       const solution: NetworkSolution | null = solveNetwork({
         inventory: inv,
         target,
-        seed: (options.seed ?? 1) + i * 104729,
+        seed: baseSeed + i,
         attempts: 20,
         timeBudgetMs: budgetMs,
       });
@@ -377,7 +383,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
   };
 
   if (heavy) {
-    runRewrite(2500, 2);
+    runRewrite(2000, 4);
   }
 
   // Open-port matching: разные seed'ы дают разные геометрии.
@@ -389,8 +395,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       1500,
       Math.max(500, deadline - Date.now()),
     );
-    const matchSeed =
-      seeds[(i + (options.seed ?? 0)) % seeds.length];
+    const matchSeed = seeds[(i + baseSeed) % seeds.length];
     const solution = solveMatching(inv, matchSeed, budget, false);
     if (!solution) continue;
     const check = checkLayout(solution.pieces, solution.joints, {
