@@ -7,6 +7,13 @@ export interface ExactValidation {
   errors: string[];
   openPorts: { piece: number; port: string }[];
   joints: number;
+  /** Сколько стыков принято с измеренным зазором (только при maxGap). */
+  forcedJoints?: number;
+}
+
+export interface ExactValidationOptions {
+  /** Разрешить стыки с зазором не больше maxGap мм (измеренный люфт). */
+  maxGap?: number;
 }
 
 /**
@@ -14,16 +21,34 @@ export interface ExactValidation {
  * и противоположен по направлению, типы соединителей совместимы, все
  * неслужебные порты использованы ровно один раз.
  */
-export function validateExactLayout(layout: ExactLayout): ExactValidation {
+export function validateExactLayout(
+  layout: ExactLayout,
+  options: ExactValidationOptions = {},
+): ExactValidation {
   const errors: string[] = [];
+  let forcedJoints = 0;
   const used = new Map<string, number>();
   for (const joint of layout.joints) {
     const pa = layout.port(joint.a.piece, joint.a.port);
     const pb = layout.port(joint.b.piece, joint.b.port);
     if (!matingPose(pa, pb)) {
-      errors.push(
-        `Стык ${joint.a.piece}.${joint.a.port}–${joint.b.piece}.${joint.b.port} не совпал`,
+      const gap = Math.hypot(
+        pa.x.sub(pb.x).toNumber(),
+        pa.y.sub(pb.y).toNumber(),
+        pa.z.sub(pb.z).toNumber(),
       );
+      const headingOk = (pa.h + 12) % 24 === pb.h;
+      if (
+        options.maxGap !== undefined &&
+        gap <= options.maxGap &&
+        headingOk
+      ) {
+        forcedJoints++;
+      } else {
+        errors.push(
+          `Стык ${joint.a.piece}.${joint.a.port}–${joint.b.piece}.${joint.b.port} не совпал`,
+        );
+      }
     }
     const ka = portById(
       layout.pieces[joint.a.piece].type,
@@ -59,5 +84,6 @@ export function validateExactLayout(layout: ExactLayout): ExactValidation {
     errors,
     openPorts,
     joints: layout.joints.length,
+    ...(options.maxGap !== undefined ? { forcedJoints } : {}),
   };
 }

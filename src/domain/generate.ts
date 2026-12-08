@@ -29,7 +29,7 @@ import { pickLoopNearTarget, loopItems } from './loopLibrary';
 import { pickGalleryLayout } from './gallery';
 import { solveV2Many, solveV2BridgeLayout } from '../engine/wye';
 import { solveNetworkDfs } from '../engine/networkDfs';
-import { solveCrossingFigureEight } from '../engine/crossing';
+import { solveCrossingNetworks } from '../engine/crossing';
 import type {
   SearchFamily,
   SearchPhase,
@@ -372,11 +372,17 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     }
   }
   if (inv.crossing >= 1 && inv.curve >= 24 && inv.straight >= 2) {
-    const crossing = solveCrossingFigureEight();
-    if (
-      crossing &&
-      !v2Solutions.some((x) => x.fingerprint === crossing.fingerprint)
-    ) {
+    const crossings = solveCrossingNetworks(inv, {
+      maxResults: 4,
+      maxDepth: 16,
+      maxGap: 5,
+      timeMs: Math.min(1800, options.matchingTimeBudgetMs ?? 1800),
+      seed: baseSeed,
+    });
+    for (const crossing of crossings) {
+      if (v2Solutions.some((x) => x.fingerprint === crossing.fingerprint)) {
+        continue;
+      }
       v2Solutions.push({
         pieces: crossing.pieces,
         joints: crossing.joints,
@@ -1164,11 +1170,17 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       }
     }
     if (inv.crossing >= 1 && inv.curve >= 24 && inv.straight >= 2) {
-      const crossing = solveCrossingFigureEight();
-      if (
-        crossing &&
-        !solutions.some((x) => x.fingerprint === crossing.fingerprint)
-      ) {
+      const crossings = solveCrossingNetworks(inv, {
+        maxResults: 4,
+        maxDepth: 16,
+        maxGap: 5,
+        timeMs: Math.min(1800, options.matchingTimeBudgetMs ?? 1800),
+        seed,
+      });
+      for (const crossing of crossings) {
+        if (solutions.some((x) => x.fingerprint === crossing.fingerprint)) {
+          continue;
+        }
         solutions.push({
           pieces: crossing.pieces,
           joints: crossing.joints,

@@ -46,3 +46,59 @@ describe('crossing UI start port', () => {
     ).not.toThrow();
   });
 });
+
+import { solveCrossingNetworks } from '../src/engine/crossing';
+import { simulateExact } from '../src/engine/simulate';
+import { validateExactLayout } from '../src/engine/validate';
+
+describe('many closed crossing networks', () => {
+  const inventory = {
+    straight: 50,
+    curve: 50,
+    switch: 0,
+    level: 0,
+    crossing: 2,
+    bridge: 0,
+  };
+
+  it('generates distinct validated figure-eights with simulator coverage', () => {
+    const solutions = solveCrossingNetworks(inventory, {
+      maxResults: 20,
+      maxDepth: 16,
+      maxGap: 5,
+      timeMs: 5000,
+      seed: 7,
+    });
+    expect(solutions.length).toBeGreaterThanOrEqual(20);
+    const fingerprints = new Set(solutions.map((s) => s.fingerprint));
+    expect(fingerprints.size).toBe(solutions.length);
+    for (const solution of solutions) {
+      expect(solution.counts.crossing).toBe(1);
+      expect(solution.counts.curve).toBeGreaterThanOrEqual(24);
+      expect(solution.counts.straight).toBeGreaterThanOrEqual(2);
+      expect(solution.forcedMm).toBeCloseTo(9.19, 1);
+      expect(solution.check.ok).toBe(true);
+      const sim = simulateExact(solution.exact);
+      expect(sim.ok).toBe(true);
+      expect(sim.coveredPieces).toBe(sim.totalPieces);
+      const strict = validateExactLayout(solution.exact);
+      expect(strict.ok).toBe(false);
+      expect(strict.errors).toHaveLength(2);
+      expect(strict.openPorts).toEqual([]);
+      const relaxed = validateExactLayout(solution.exact, { maxGap: 5 });
+      expect(relaxed.ok).toBe(true);
+      expect(relaxed.forcedJoints).toBe(2);
+    }
+  });
+
+  it('has no zero-gap closure for this crossing geometry', () => {
+    const exact = solveCrossingNetworks(inventory, {
+      maxResults: 1,
+      maxDepth: 16,
+      maxGap: 0,
+      timeMs: 5000,
+      seed: 1,
+    });
+    expect(exact).toEqual([]);
+  });
+});

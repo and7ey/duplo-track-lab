@@ -21,7 +21,13 @@ export function simulateExact(layout: ExactLayout): ExactSimulation {
   const { pieces, joints } = hasBridgeParts
     ? convertWithBridgeMacro(layout)
     : convert(layout);
-  const check = checkLayout(pieces, joints, { piece: 0, entry: 'stem' });
+  const startEntry =
+    pieces[0]?.kind === 'switch'
+      ? 'stem'
+      : pieces[0]?.kind === 'crossing'
+        ? 'a'
+        : 'a';
+  const check = checkLayout(pieces, joints, { piece: 0, entry: startEntry });
   const covered = new Set(check.route.map((t) => t.piece)).size;
   return {
     check,
