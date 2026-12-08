@@ -376,23 +376,46 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       options.seed ?? baseSeed,
       options.randomTimeBudgetMs ?? 8000,
     );
-    for (const solution of solutions) {
-      remember({
-        pieces: solution.pieces,
-        joints: solution.joints,
-        counts: solution.counts,
-        total: solution.total,
-        check: solution.check,
-        fingerprint: solution.fingerprint,
-        nameKey: 'switchWeb',
-        startEntry: 'stem',
-        solverKind: 'random',
-        matching: false,
-        wyeWyes: solution.wyes,
-        wyeMode: solution.mode,
-      });
+    const picks: GeneralPick[] = solutions.map((solution) => ({
+      pieces: solution.pieces,
+      joints: solution.joints,
+      counts: solution.counts,
+      total: solution.total,
+      check: solution.check,
+      fingerprint: solution.fingerprint,
+      nameKey: 'switchWeb',
+      startEntry: 'stem',
+      solverKind: 'random',
+      matching: false,
+      wyeWyes: solution.wyes,
+      wyeMode: solution.mode,
+    }));
+    if (picks.length) {
+      randomFound = true;
+      // Чередуем размер сети (12/18/24 стрелки), а не всегда берём максимум.
+      const groups = new Map<number, GeneralPick[]>();
+      for (const pick of picks) {
+        const list = groups.get(pick.counts.switch) ?? [];
+        list.push(pick);
+        groups.set(pick.counts.switch, list);
+      }
+      const keys = [...groups.keys()].sort((a, b) => a - b);
+      const offset = Math.abs(baseSeed) % keys.length;
+      let chosen: GeneralPick | null = null;
+      for (let step = 0; step < keys.length; step++) {
+        const list = groups.get(keys[(offset + step) % keys.length])!;
+        const fresh = list.filter((p) => !avoid.has(p.fingerprint));
+        const pool = (fresh.length ? fresh : list)
+          .slice()
+          .sort((a, b) => scoreOf(a) - scoreOf(b));
+        chosen = pool[0];
+        if (!avoid.has(chosen.fingerprint)) break;
+      }
+      if (chosen) {
+        best = chosen;
+        bestScore = scoreOf(chosen);
+      }
     }
-    if (solutions.length) randomFound = true;
   }
 
   let wyeFound = randomFound;

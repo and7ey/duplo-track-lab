@@ -362,12 +362,20 @@ function closeChord(state: BuildState): boolean {
   return false;
 }
 
-function build(inv: Inventory, seed: number, deadline: number): WyeSolution | null {
+function build(
+  inv: Inventory,
+  seed: number,
+  deadline: number,
+  targetOverride?: number,
+): WyeSolution | null {
   const rng = makeRng(seed);
   const b = new LayoutBuilder();
   const stems = placeWye(b, 0, 0, 0);
   const maxWyes = Math.max(4, Math.floor(inv.switch / 3));
-  const targetWyes = Math.min(randInt(rng, 4, 7), maxWyes);
+  const targetWyes = Math.min(
+    targetOverride ?? randInt(rng, 4, 7),
+    maxWyes,
+  );
   const state: BuildState = {
     b,
     inv,
@@ -470,6 +478,7 @@ function buildDense(
   inv: Inventory,
   seed: number,
   deadline: number,
+  targetOverride?: number,
 ): WyeSolution | null {
   const rng = makeRng(seed);
   const b = new LayoutBuilder();
@@ -491,7 +500,10 @@ function buildDense(
     open: [stems[0], stems[1], stems[2]],
     rng,
     deadline,
-    targetWyes: Math.min(randInt(rng, 4, 6), maxWyes),
+    targetWyes: Math.min(
+      targetOverride ?? randInt(rng, 4, 6),
+      maxWyes,
+    ),
     maxWyes,
     loops: 0,
     bridges: 0,
@@ -589,10 +601,12 @@ export function solveRandomGraph(
       deadline,
       Date.now() + Math.max(1200, Math.floor(remaining / 2)),
     );
-    const sparse = attempt === 3 || attempt === 6;
+    const sparse = attempt === 4 || attempt === 8;
+    const target =
+      attempt === 1 ? 6 : attempt === 2 ? 4 : attempt === 4 ? 8 : undefined;
     const solution = sparse
-      ? build(inv, attemptSeed, slice)
-      : buildDense(inv, attemptSeed, slice);
+      ? build(inv, attemptSeed, slice, target)
+      : buildDense(inv, attemptSeed, slice, target);
     if (!solution) continue;
     if (seen.has(solution.fingerprint)) continue;
     seen.add(solution.fingerprint);
