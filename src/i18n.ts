@@ -54,6 +54,8 @@ const ru: Dict = {
     'Возьмём примерно {target} из {total} деталей. Если ровно не получится — покажем ближайший замкнутый трек.',
   'inv.noteMin':
     'Замкнутый трек начинается с 12 деталей, поэтому соберём минимум, а не {target}.',
+  'inv.generalOnly': 'Только произвольная сеть',
+  'inv.generalOnlyHint': 'Без шаблонов: поиск по открытым портам. Нужны стрелки.',
   'inv.generate': 'Собрать трек',
   'inv.rebuild': 'Пересобрать трек',
   'inv.another': 'Собрать другой трек',
@@ -214,6 +216,11 @@ const ru: Dict = {
   'gen.error.loop.title': 'Не удалось собрать замкнутый трек из этих деталей.',
   'gen.error.loop.advice':
     'Попробуй добавить несколько прямых или кривых. Для разъезда со стрелками нужно минимум четыре прямых подряд.',
+  'gen.error.general.title': 'Поиск не собрал сеть',
+  'gen.error.general.advice':
+    'Добавь стрелки и кривые или выключи режим «только произвольная сеть».',
+  'gen.note.generalOnly':
+    'Сеть собрана общим поиском по портам, без шаблонных семейств.',
   'gen.error.generic.title': 'Не получилось собрать трек.',
   'gen.error.generic.advice':
     'Попробуй изменить количество деталей или нажать «Собрать другой трек».',
@@ -321,6 +328,8 @@ const en: Dict = {
     'About {target} of {total} pieces. If it does not fit exactly, we will show the closest closed track.',
   'inv.noteMin':
     'A closed track starts at 12 pieces, so we will build the minimum instead of {target}.',
+  'inv.generalOnly': 'Search-built network only',
+  'inv.generalOnlyHint': 'No templates: open-port search. Needs switches.',
   'inv.generate': 'Build track',
   'inv.rebuild': 'Rebuild track',
   'inv.another': 'Build another track',
@@ -480,6 +489,11 @@ const en: Dict = {
   'gen.error.loop.title': 'Could not build a closed track from these pieces.',
   'gen.error.loop.advice':
     'Try adding a few straights or curves. A switch passing loop needs at least four straights in a row.',
+  'gen.error.general.title': 'The search could not close a network',
+  'gen.error.general.advice':
+    'Add switches and curves, or turn off “search-built network only”.',
+  'gen.note.generalOnly':
+    'This network was built by the open-port search, with no template families.',
   'gen.error.generic.title': 'Could not build the track.',
   'gen.error.generic.advice':
     'Try changing the number of pieces or press “Build another track”.',

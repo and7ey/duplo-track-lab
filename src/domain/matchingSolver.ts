@@ -616,7 +616,7 @@ export function solveMatching(
   return solveSwitchNetwork(
     inv,
     seed ^ 0x9e3779b9,
-    Math.max(1200, Math.floor(timeBudgetMs * 0.5)),
+    Math.max(1200, timeBudgetMs),
     onStep,
   );
 }

@@ -18,7 +18,7 @@ import {
 import { countPieces } from './builder';
 import { solveNetwork } from './networkSolver';
 import { solvePortGraph } from './portSolver';
-import { solveMatching } from './matchingSolver';
+import { solveMatching, type MatchingSolution } from './matchingSolver';
 import { solveTheta } from './thetaSolver';
 import type {
   SearchFamily,
@@ -67,6 +67,8 @@ export interface GenerateOptions {
   matchingTimeBudgetMs?: number;
   /** Колбэк реального прогресса: снимки собираемой сети. */
   onProgress?: SearchProgressHandler;
+  /** Только общий поиск по портам, без шаблонных семейств. */
+  generalOnly?: boolean;
   /** Ротация интересных семейств; можно отключить для строгой цели. */
   variety?: boolean;
   seed?: number;
@@ -284,10 +286,143 @@ function insertBridges(
 }
 
 /**
+ * Режим «только поиск»: не используем тета/dogbone/мосты/многоугольники,
+ * а запускаем общий matching по открытым портам несколько раз и выбираем
+ * лучшую валидную сеть. Это ответ на запрос «полностью произвольные треки».
+ */
+function generateGeneralOnly(options: GenerateOptions): GenerateResult {
+  const inv = options.inventory;
+  const lang = options.lang ?? 'ru';
+  const target = Math.max(
+    0,
+    Math.round(clamp(options.fraction, 0, 1) * inventoryTotal(inv)),
+  );
+  if (inv.switch < 2) {
+    return {
+      ok: false,
+      reason: t(lang, 'gen.error.general.title'),
+      advice: t(lang, 'gen.error.general.advice'),
+      missingCurves: 0,
+    };
+  }
+  const avoid = options.avoid ?? new Set<string>();
+  const deadline =
+    Date.now() + Math.max(3000, options.matchingTimeBudgetMs ?? 4000);
+  let best: MatchingSolution | null = null;
+  let bestCheck: LayoutCheck | null = null;
+  let bestScore = Infinity;
+  let tries = 0;
+
+  // Гарантированный запас: две стрелки встык замыкаются почти всегда.
+  const fallback = solveMatching(
+    { ...inv, switch: 2 },
+    1,
+    2500,
+    false,
+  );
+  if (fallback) {
+    const check = checkLayout(fallback.pieces, fallback.joints, {
+      piece: 0,
+      entry: fallback.startEntry,
+    });
+    if (check.ok) {
+      best = fallback;
+      bestCheck = check;
+      bestScore = Math.abs(fallback.total - target) * 6;
+      if (fallback.total < target) {
+        bestScore += (target - fallback.total) * 1.5;
+      }
+      bestScore -= fallback.counts.switch * 10;
+    }
+  }
+
+  for (let seed = 0; seed <= 2; seed++) {
+    if (Date.now() > deadline) break;
+    tries++;
+    const budget = Math.min(
+      2200,
+      Math.max(900, deadline - Date.now()),
+    );
+    const solution = solveMatching(
+      inv,
+      seed === 0 ? 1 : (options.seed ?? 1) + seed * 7919,
+      budget,
+      false,
+    );
+    if (!solution) continue;
+    const check = checkLayout(solution.pieces, solution.joints, {
+      piece: 0,
+      entry: solution.startEntry,
+    });
+    if (!check.ok) continue;
+    let score = Math.abs(solution.total - target) * 6;
+    if (solution.total < target) {
+      score += (target - solution.total) * 1.5;
+    }
+    score -= solution.counts.switch * 10;
+    if (avoid.has(layoutFingerprint(solution.pieces))) score += 30;
+    if (score < bestScore) {
+      bestScore = score;
+      best = solution;
+      bestCheck = check;
+      // В режиме «только поиск» важнее быстро показать валидную сеть,
+      // чем перебирать все seed'ы.
+      break;
+    }
+  }
+
+  if (!best || !bestCheck) {
+    return {
+      ok: false,
+      reason: t(lang, 'gen.error.general.title'),
+      advice: t(lang, 'gen.error.general.advice'),
+      missingCurves: 0,
+    };
+  }
+
+  const counts = best.counts;
+  const fingerprint = layoutFingerprint(best.pieces);
+  const bbox = layoutBBox(best.pieces);
+  const nameKey =
+    counts.crossing > 0
+      ? nameKeyForLayout(best.pieces, bbox, 1)
+      : 'switchWeb';
+  const layout: LayoutModel = {
+    pieces: best.pieces,
+    joints: best.joints,
+    counts,
+    total: best.total,
+    bbox,
+    fingerprint,
+    name: layoutName(lang, nameKey, ''),
+    nameKey,
+    overpasses: countBridgeOverpasses(best.pieces, best.joints),
+    source: 'solver',
+    solverKind: 'port',
+    matching: true,
+    lapsToCover: bestCheck.lapsToCover,
+    startEntry: best.startEntry,
+  };
+  return {
+    ok: true,
+    layout,
+    check: bestCheck,
+    target,
+    tries,
+    usedSwitches: counts.switch > 0,
+    repeated: options.seen?.has(fingerprint) ?? false,
+    repeatKind:
+      options.seen?.has(fingerprint) ? 'history' : undefined,
+    note: t(lang, 'gen.note.generalOnly'),
+  };
+}
+
+/**
  * Главная функция: случайно-направленный поиск замкнутого трека,
  * подходящего под количество деталей и инвентарь.
  */
 export function generateLayout(options: GenerateOptions): GenerateResult {
+  if (options.generalOnly) return generateGeneralOnly(options);
   const inv = options.inventory;
   const lang = options.lang ?? 'ru';
   const target = Math.max(
@@ -980,7 +1115,8 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   // Общий open-port matching: A* пути между всеми открытыми портами.
   if (
     inv.switch >= 2 &&
-    (inv.crossing >= 1 || inv.straight >= 1) &&
+    (inv.crossing >= 1 ||
+      (inv.straight >= 1 && inv.bridge === 0 && inv.level === 0)) &&
     (options.usePortSolver ?? options.variety !== false)
   ) {
     tries++;
@@ -988,7 +1124,8 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     const matched = solveMatching(
       inv,
       options.seed ?? 1,
-      options.matchingTimeBudgetMs ?? 5000,
+      options.matchingTimeBudgetMs ??
+        (inv.crossing >= 1 ? 5000 : 1800),
       false,
       (step) => {
         report({

@@ -8,6 +8,7 @@ interface InventoryPanelProps {
   inventory: Inventory;
   fraction: number;
   busy: boolean;
+  generalOnly: boolean;
   dirty: boolean;
   hasLayout: boolean;
   target: number;
@@ -16,6 +17,7 @@ interface InventoryPanelProps {
     next: Inventory | ((prev: Inventory) => Inventory),
   ) => void;
   onFraction: (f: number) => void;
+  onGeneralOnly: (value: boolean) => void;
   onGenerate: () => void;
   onScrollToCanvas: () => void;
 }
@@ -39,12 +41,14 @@ export function InventoryPanel({
   inventory,
   fraction,
   busy,
+  generalOnly,
   dirty,
   hasLayout,
   target,
   recommendation,
   onInventory,
   onFraction,
+  onGeneralOnly,
   onGenerate,
   onScrollToCanvas,
 }: InventoryPanelProps) {
@@ -190,6 +194,16 @@ export function InventoryPanel({
             : t(lang, 'inv.note', { target, total })}
         </p>
       </div>
+
+      <label className="general-only-toggle">
+        <input
+          type="checkbox"
+          checked={generalOnly}
+          onChange={(event) => onGeneralOnly(event.target.checked)}
+        />
+        <span>{t(lang, 'inv.generalOnly')}</span>
+      </label>
+      <p className="field-note">{t(lang, 'inv.generalOnlyHint')}</p>
 
       <button
         type="button"

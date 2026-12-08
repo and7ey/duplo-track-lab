@@ -80,6 +80,7 @@ function searchStatusText(lang: Lang, progress: SearchProgress): string {
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadState(DEFAULT_INVENTORY));
   const [busy, setBusy] = useState(false);
+  const [generalOnly, setGeneralOnly] = useState(false);
   // Последний реальный кадр поиска: что уже собрано и какие порты открыты.
   const [searchProgress, setSearchProgress] =
     useState<SearchProgress | null>(null);
@@ -174,6 +175,7 @@ export default function App() {
               (max, record) => Math.max(max, record.layout.total),
               0,
             ),
+            generalOnly,
             lang,
           },
           (progress) => setSearchProgress(progress),
@@ -684,6 +686,8 @@ export default function App() {
             inventory={state.inventory}
             fraction={state.fraction}
             busy={busy}
+            generalOnly={generalOnly}
+            onGeneralOnly={setGeneralOnly}
             dirty={dirty}
             hasLayout={!!current}
             target={target}

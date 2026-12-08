@@ -65,3 +65,33 @@ describe('switch-only matching', () => {
     expect(found).toBe(true);
   }, 30000);
 });
+
+describe('general-only mode', () => {
+  it('builds a search-only network without template families', () => {
+    const result = generateLayout({
+      inventory: inv,
+      fraction: 1,
+      seed: 3,
+      generalOnly: true,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.matching).toBe(true);
+    expect(result.layout.solverKind).toBe('port');
+    expect(result.layout.nameKey).toBe('switchWeb');
+    expect(result.layout.source).toBe('solver');
+    expect(result.check.ok).toBe(true);
+    expect(result.note).toContain('поиском');
+  }, 30000);
+
+  it('asks for switches when they are missing', () => {
+    const result = generateLayout({
+      inventory: { ...inv, switch: 0 },
+      fraction: 1,
+      generalOnly: true,
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.reason).toContain('Поиск');
+  });
+});

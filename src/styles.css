@@ -916,6 +916,27 @@ p {
   color: var(--muted);
 }
 
+.general-only-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.general-only-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--teal);
+}
+
+.general-only-toggle + .field-note {
+  margin-top: 4px;
+}
+
 .generate-btn {
   width: 100%;
   margin-top: 14px;
