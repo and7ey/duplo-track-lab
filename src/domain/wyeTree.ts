@@ -43,6 +43,8 @@ const WY = MM.straight; // 128
 const BALLOON_CURVES = 10;
 const MAX_EDGE_STRAIGHTS = 10;
 
+export type WyeRootMode = 'bush' | 'chain';
+
 export interface WyeSolution {
   pieces: PieceModel[];
   joints: Joint[];
@@ -54,6 +56,8 @@ export interface WyeSolution {
   wyes: number;
   /** Сколько разворотных петель. */
   balloons: number;
+  /** Корень с тремя ветками или цепочка с одной веткой и петлёй. */
+  mode: WyeRootMode;
   builds: number;
 }
 
@@ -273,35 +277,32 @@ function assignPlans(
 }
 
 /**
- * Собирает дерево развязок. Возвращает null, если конкретная случайная
- * конфигурация не помещается в инвентарь или не проходит проверку.
+ * Собирает дерево развязок заданного размера. `wyes` — общее число
+ * трёхходовых развязок (чётное, ≥ 4), `mode` — широкая крона или цепочка.
+ * Возвращает null, если конфигурация не помещается или не проходит проверку.
  */
 function buildAttempt(
   inv: Inventory,
   seed: number,
+  wyes: number,
+  mode: WyeRootMode,
 ): WyeSolution | null {
-  const rng = makeRng(seed);
-  // N = 4 + 2I развязок, листьев I + 3.
-  // Стрелок: 3N ≤ inv.switch. Кривых: 10·(I + 3) ≤ inv.curve.
-  const maxIBySwitches = Math.floor((Math.floor(inv.switch / 3) - 4) / 2);
-  const maxIByCurves = Math.floor(inv.curve / BALLOON_CURVES) - 3;
-  const maxI = Math.min(maxIBySwitches, maxIByCurves);
-  if (maxI < 0) return null;
-  const minI = 0;
-  const internals = randInt(rng, minI, maxI);
-  const wyes = 4 + 2 * internals;
-  const leaves = internals + 3;
+  if (wyes < 4 || wyes % 2 !== 0) return null;
+  const leaves = wyes / 2 + 1;
   if (3 * wyes > inv.switch) return null;
   if (leaves * BALLOON_CURVES > inv.curve) return null;
 
-  const split = composition(internals, 3, rng);
-  const root: TreeNode = {
-    children: [
-      makeSubtree(split[0], rng),
-      makeSubtree(split[1], rng),
-      makeSubtree(split[2], rng),
-    ],
-  };
+  const rng = makeRng(seed);
+  const root: TreeNode =
+    mode === 'bush'
+      ? {
+          children: (() => {
+            const split = composition((wyes - 4) / 2, 3, rng);
+            return split.map((n) => makeSubtree(n, rng));
+          })(),
+        }
+      : { children: [makeSubtree((wyes - 2) / 2, rng)] };
+
   const plans = assignPlans(root, inv, rng);
   if (!plans) return null;
 
@@ -343,6 +344,11 @@ function buildAttempt(
   };
 
   buildNode(root);
+  if (mode === 'chain') {
+    // У цепочки корень отдаёт единственному ребёнку A.stem,
+    // а два оставшихся стебля замыкаются петлёй.
+    addBalloon(b, rootWye);
+  }
 
   const check = checkLayout(b.pieces, b.joints, { piece: 0, entry: 'stem' });
   if (!check.ok) return null;
@@ -359,33 +365,53 @@ function buildAttempt(
     check,
     wyes,
     balloons: leaves,
+    mode,
     builds: 1,
   };
 }
 
 /**
- * Ищет разные деревья развязок под инвентарь. Возвращает до трёх
- * вариантов с разными отпечатками. Каждый вариант уже проверен
- * checkLayout и на столкновения.
+ * Перебирает все допустимые размеры дерева (4, 6, 8 … развязок) и оба
+ * режима корня: широкую крону и цепочку. Внутри каждого размера
+ * перебираются разные seed'ы, поэтому возвращается меню заметно разных
+ * форм, а не один максимальный вариант.
  */
 export function solveWyeGraph(
   inv: Inventory,
   seed = 1,
   timeBudgetMs = 2500,
 ): WyeSolution[] {
-  if (inv.switch < 12 || inv.curve < BALLOON_CURVES * 3) return [];
+  // N развязок: 3N стрелок и 10·(N/2 + 1) кривых.
+  const maxBySwitches = Math.floor(inv.switch / 3);
+  const maxByCurves = Math.floor(inv.curve / (BALLOON_CURVES / 2)) - 2;
+  let maxN = Math.min(maxBySwitches, maxByCurves);
+  if (maxN < 4) return [];
+  if (maxN % 2 !== 0) maxN--;
+  if (maxN < 4) return [];
+
   const deadline = Date.now() + timeBudgetMs;
   const out: WyeSolution[] = [];
   const seen = new Set<string>();
-  let attempt = 0;
-  while (Date.now() <= deadline && out.length < 3) {
-    attempt++;
-    const solution = buildAttempt(inv, seed + attempt * 7919);
-    if (!solution) continue;
-    if (seen.has(solution.fingerprint)) continue;
-    seen.add(solution.fingerprint);
-    out.push({ ...solution, builds: attempt });
-    if (attempt > 400) break;
+  const modes: WyeRootMode[] = ['bush', 'chain'];
+  let builds = 0;
+
+  for (let wyes = maxN; wyes >= 4; wyes -= 2) {
+    for (const mode of modes) {
+      for (let variant = 0; variant < 3; variant++) {
+        if (Date.now() > deadline) return out;
+        builds++;
+        const solution = buildAttempt(
+          inv,
+          seed + wyes * 1009 + variant * 7919 + (mode === 'chain' ? 17 : 0),
+          wyes,
+          mode,
+        );
+        if (!solution) continue;
+        if (seen.has(solution.fingerprint)) continue;
+        seen.add(solution.fingerprint);
+        out.push({ ...solution, builds });
+      }
+    }
   }
   return out;
 }

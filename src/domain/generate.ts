@@ -336,13 +336,15 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     startEntry: 'a' | 'stem';
     solverKind: 'port' | 'rewrite' | 'graph' | 'wye';
     matching: boolean;
+    wyeWyes?: number;
+    wyeMode?: string;
   }
 
   let best: GeneralPick | null = null;
   let bestScore = Infinity;
   let tries = 0;
 
-  const remember = (pick: GeneralPick) => {
+  const scoreOf = (pick: GeneralPick): number => {
     let score = Math.abs(pick.total - target) * 6;
     if (pick.total < target) {
       score += (target - pick.total) * 1.5;
@@ -351,6 +353,11 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     // История важнее близости к цели: иначе режим повторяет один и тот же
     // вариант, хотя поиск умеет собирать разные сети.
     if (avoid.has(pick.fingerprint)) score += 120;
+    return score;
+  };
+
+  const remember = (pick: GeneralPick) => {
+    const score = scoreOf(pick);
     if (score < bestScore) {
       bestScore = score;
       best = pick;
@@ -359,16 +366,17 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
 
   let wyeFound = false;
   if (inv.switch >= 12 && inv.curve >= 30) {
-    for (let i = 0; i < 3; i++) {
+    const wyePicks: GeneralPick[] = [];
+    for (let i = 0; i < 2; i++) {
       if (Date.now() > deadline) break;
       tries++;
       const solutions = solveWyeGraph(
         inv,
         (options.seed ?? baseSeed) + i * 104729,
-        1500,
+        1800,
       );
       for (const solution of solutions) {
-        remember({
+        wyePicks.push({
           pieces: solution.pieces,
           joints: solution.joints,
           counts: solution.counts,
@@ -379,10 +387,38 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
           startEntry: 'stem',
           solverKind: 'wye',
           matching: false,
+          wyeWyes: solution.wyes,
+          wyeMode: solution.mode,
         });
       }
-      if (solutions.length) {
-        wyeFound = true;
+    }
+    if (wyePicks.length) {
+      wyeFound = true;
+      // Меню структур: 12/18/24 стрелки × «крона/цепочка». Каждая
+      // следующая генерация сдвигает выбор по кругу, а не берёт максимум.
+      const groups = new Map<string, GeneralPick[]>();
+      for (const pick of wyePicks) {
+        const key = `${pick.wyeWyes}:${pick.wyeMode}`;
+        const list = groups.get(key) ?? [];
+        list.push(pick);
+        groups.set(key, list);
+      }
+      const keys = [...groups.keys()].sort();
+      const offset = Math.abs(baseSeed) % keys.length;
+      let chosen: GeneralPick | null = null;
+      for (let step = 0; step < keys.length; step++) {
+        const key = keys[(offset + step) % keys.length];
+        const list = groups.get(key)!;
+        const fresh = list.filter((p) => !avoid.has(p.fingerprint));
+        const pool = (fresh.length ? fresh : list)
+          .slice()
+          .sort((a, b) => scoreOf(a) - scoreOf(b));
+        chosen = pool[0];
+        if (!avoid.has(chosen.fingerprint)) break;
+      }
+      if (chosen) {
+        best = chosen;
+        bestScore = scoreOf(chosen);
       }
     }
   }

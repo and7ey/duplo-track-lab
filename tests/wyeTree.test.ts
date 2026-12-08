@@ -54,6 +54,29 @@ describe('three-way wye tree engine', () => {
     expect(fingerprints.size).toBeGreaterThanOrEqual(6);
   }, 30000);
 
+  it('varies the structure between consecutive generations', () => {
+    const counts = new Set<number>();
+    const fingerprints = new Set<string>();
+    const avoid = new Set<string>();
+    for (let i = 0; i < 8; i++) {
+      const result = generateLayout({
+        inventory: big,
+        fraction: 1,
+        generalOnly: true,
+        nameKeyCounts: { switchWeb: i },
+        avoid,
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.layout.solverKind).toBe('wye');
+      counts.add(result.layout.counts.switch);
+      fingerprints.add(result.layout.fingerprint);
+      avoid.add(result.layout.fingerprint);
+    }
+    expect(counts.size).toBeGreaterThanOrEqual(2);
+    expect(fingerprints.size).toBeGreaterThanOrEqual(5);
+  }, 60000);
+
   it('is selected by general-only generation', () => {
     const result = generateLayout({
       inventory: big,
