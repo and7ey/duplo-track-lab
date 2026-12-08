@@ -56,6 +56,7 @@ describe('three-way wye tree engine', () => {
 
   it('varies the structure between consecutive generations', () => {
     const counts = new Set<number>();
+    const sequence: number[] = [];
     const fingerprints = new Set<string>();
     const avoid = new Set<string>();
     for (let i = 0; i < 8; i++) {
@@ -70,11 +71,15 @@ describe('three-way wye tree engine', () => {
       if (!result.ok) return;
       expect(result.layout.solverKind).toBe('wye');
       counts.add(result.layout.counts.switch);
+      sequence.push(result.layout.counts.switch);
       fingerprints.add(result.layout.fingerprint);
       avoid.add(result.layout.fingerprint);
     }
-    expect(counts.size).toBeGreaterThanOrEqual(2);
+    expect(counts.size).toBeGreaterThanOrEqual(3);
     expect(fingerprints.size).toBeGreaterThanOrEqual(5);
+    for (let i = 1; i < sequence.length; i++) {
+      expect(sequence[i]).not.toBe(sequence[i - 1]);
+    }
   }, 60000);
 
   it('is selected by general-only generation', () => {

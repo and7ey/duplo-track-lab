@@ -403,7 +403,12 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
         list.push(pick);
         groups.set(key, list);
       }
-      const keys = [...groups.keys()].sort();
+      const keys = [...groups.keys()].sort((a, b) => {
+        const [aN, aM] = a.split(':');
+        const [bN, bM] = b.split(':');
+        if (aM !== bM) return aM === 'bush' ? -1 : 1;
+        return Number(aN) - Number(bN);
+      });
       const offset = Math.abs(baseSeed) % keys.length;
       let chosen: GeneralPick | null = null;
       for (let step = 0; step < keys.length; step++) {
