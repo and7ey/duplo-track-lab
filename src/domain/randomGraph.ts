@@ -582,6 +582,60 @@ function buildDense(
   };
 }
 
+/** Надёжный маленький вариант: 4 развязки, три ветки-петли. */
+function buildFour(
+  inv: Inventory,
+  seed: number,
+  deadline: number,
+): WyeSolution | null {
+  const rng = makeRng(seed);
+  const b = new LayoutBuilder();
+  const root = placeWye(b, 0, 0, 0);
+  const state: BuildState = {
+    b,
+    inv,
+    wyes: [],
+    open: [],
+    rng,
+    deadline,
+    targetWyes: 4,
+    maxWyes: 4,
+    loops: 0,
+    bridges: 0,
+    chords: 0,
+  };
+  for (let i = 0; i < 3; i++) {
+    if (Date.now() > deadline) return null;
+    const k = randInt(rng, 3, 8);
+    const wantBridge = rng() < 0.35 && inv.bridge > 0 && k >= 8;
+    if (!canAfford(state, inv, { switches: 3, straights: k })) return null;
+    if (!addWye(state, root[i], k, wantBridge)) return null;
+  }
+  // Три ребёнка уже имеют открытые B/C — замыкаем их петлями.
+  if (!closeLoop(state)) return null;
+  if (!closeLoop(state)) return null;
+  if (!closeLoop(state)) return null;
+  if (state.open.length !== 0) return null;
+  applyLevels(b, inv, rng);
+  const check = checkLayout(b.pieces, b.joints, { piece: 0, entry: 'stem' });
+  if (!check.ok) return null;
+  if (hasCollisions(b.pieces, b.joints)) return null;
+  const counts = usedPieces(b.pieces);
+  if (exceeds(counts, inv)) return null;
+  return {
+    pieces: b.pieces,
+    joints: b.joints,
+    counts,
+    total: totalOf(counts),
+    fingerprint: layoutFingerprint(b.pieces),
+    check,
+    wyes: 4,
+    balloons: 3,
+    mode: 'random',
+    builds: 1,
+  };
+}
+
 /** Несколько случайных графов, собранных свободным ростом портов. */
 export function solveRandomGraph(
   inv: Inventory,
@@ -592,6 +646,29 @@ export function solveRandomGraph(
   const deadline = Date.now() + timeBudgetMs;
   const out: WyeSolution[] = [];
   const seen = new Set<string>();
+  // Маленькая сеть идёт первой: она самая надёжная и гарантирует,
+  // что среди вариантов будет 12 стрелок, а не только 18.
+  const small = buildDense(
+    inv,
+    seed + 104729,
+    Math.min(deadline, Date.now() + 2200),
+    4,
+  );
+  if (small) {
+    seen.add(small.fingerprint);
+    out.push(small);
+  } else {
+    const fallback = buildFour(
+      inv,
+      seed + 209458,
+      Math.min(deadline, Date.now() + 1200),
+    );
+    if (fallback) {
+      seen.add(fallback.fingerprint);
+      out.push(fallback);
+    }
+  }
+
   let attempt = 0;
   while (Date.now() < deadline && out.length < 4) {
     attempt++;
@@ -612,6 +689,33 @@ export function solveRandomGraph(
     seen.add(solution.fingerprint);
     out.push({ ...solution, builds: attempt });
     if (attempt > 80) break;
+  }
+
+  // Гарантированно добавляем маленькую сеть (12 стрелок) и, если успеваем,
+  // крупную (24 стрелки), чтобы соседние генерации различались размером.
+  if (out.length < 4 && !out.some((s) => s.wyes === 4) && Date.now() < deadline) {
+    const small = buildDense(
+      inv,
+      seed + 104729,
+      Math.min(deadline, Date.now() + 1800),
+      4,
+    );
+    if (small && !seen.has(small.fingerprint)) {
+      seen.add(small.fingerprint);
+      out.push(small);
+    }
+  }
+  if (out.length < 4 && !out.some((s) => s.wyes === 8) && Date.now() < deadline) {
+    const large = build(
+      inv,
+      seed + 130363,
+      Math.min(deadline, Date.now() + 1800),
+      8,
+    );
+    if (large && !seen.has(large.fingerprint)) {
+      seen.add(large.fingerprint);
+      out.push(large);
+    }
   }
   return out;
 }
