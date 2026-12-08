@@ -21,6 +21,8 @@ describe('incremental graph rewrite', () => {
     expect(solution.counts.switch).toBeGreaterThanOrEqual(8);
     expect(solution.counts.straight).toBeGreaterThan(0);
     expect(solution.counts.curve).toBeGreaterThan(0);
+    expect(solution.counts.level).toBeGreaterThanOrEqual(1);
+    expect(solution.counts.bridge).toBeGreaterThanOrEqual(1);
     expect(solution.check.ok).toBe(true);
   });
 
@@ -36,8 +38,10 @@ describe('incremental graph rewrite', () => {
     expect(result.layout.solverKind).toBe('graph');
     expect(result.layout.source).toBe('solver');
     expect(result.layout.nameKey).toBe('switchWeb');
-    expect(result.layout.counts.switch).toBe(18);
-    expect(result.layout.total).toBeGreaterThan(60);
+    expect(result.layout.counts.switch).toBeGreaterThanOrEqual(8);
+    expect(result.layout.counts.level).toBeGreaterThanOrEqual(1);
+    expect(result.layout.counts.bridge).toBeGreaterThanOrEqual(1);
+    expect(result.layout.total).toBeGreaterThan(40);
     expect(result.check.ok).toBe(true);
   }, 30000);
 

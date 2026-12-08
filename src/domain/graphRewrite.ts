@@ -44,25 +44,45 @@ function exceeds(counts: Counts, inv: Inventory): boolean {
   );
 }
 
-/**
- * Замкнутая база с большим числом прямых пробегов: стадион из двух
- * длинных прямых и двух полукругов. В прямые пробеги инкрементально
- * вставляются разъезды (по 2 стрелки и две дуги). Это графовая база
- * «петли на прямых», а не A*-замыкание случайной ломаной.
- */
+/** Замкнутая база: два прямых пробега и два полукруга. */
 function buildStadium(
   runLength: number,
   lensPositions: number[],
+  inv: Inventory,
+  rng: () => number,
 ): { items: SeqItem[]; lenses: LensSpec[] } {
-  const items: SeqItem[] = [];
-  for (let i = 0; i < runLength; i++) items.push({ kind: 'straight' });
+  const top: SeqItem[] = [];
+  for (let i = 0; i < runLength; i++) top.push({ kind: 'straight' });
+  // Мост заменяет 8 прямых; ставим его в верхний пробег.
+  if (inv.bridge > 0 && runLength >= 12) {
+    const at = 4 + Math.floor(rng() * 4);
+    top.splice(at, 8, { kind: 'bridge', span: 0 });
+  }
+  const bottom: SeqItem[] = [];
+  for (let i = 0; i < runLength; i++) bottom.push({ kind: 'straight' });
+  const items: SeqItem[] = [...top];
   for (let i = 0; i < 6; i++) items.push({ kind: 'curve', turn: 1 });
-  for (let i = 0; i < runLength; i++) items.push({ kind: 'straight' });
+  items.push(...bottom);
   for (let i = 0; i < 6; i++) items.push({ kind: 'curve', turn: 1 });
   return {
     items,
     lenses: lensPositions.map((index) => ({ index, count: 4 })),
   };
+}
+
+function straightRuns(items: SeqItem[]): { start: number; length: number }[] {
+  const runs: { start: number; length: number }[] = [];
+  let i = 0;
+  while (i < items.length) {
+    if (items[i].kind !== 'straight') {
+      i++;
+      continue;
+    }
+    const start = i;
+    while (i < items.length && items[i].kind === 'straight') i++;
+    if (i - start >= 4) runs.push({ start, length: i - start });
+  }
+  return runs;
 }
 
 /**
@@ -98,25 +118,57 @@ export function solveGraphRewrite(
     );
     const runLength =
       8 + Math.floor(rng() * Math.max(1, maxRun - 7));
-    const half = Math.floor(maxLenses / 2);
-    const topCount = Math.min(
-      half + (maxLenses % 2),
-      Math.floor(runLength / 4),
+    // Собираем базу заранее, чтобы мост и уровни не попали под lens.
+    const probeRng = rng;
+    const { items: baseItems } = buildStadium(
+      runLength,
+      [],
+      inv,
+      probeRng,
     );
-    const bottomCount = Math.min(
-      half,
-      Math.floor(runLength / 4),
-    );
-    const positions: number[] = [];
-    for (let i = 0; i < topCount; i++) {
-      positions.push(4 + i * 4);
+    const runs = straightRuns(baseItems);
+    runs.sort(() => rng() - 0.5);
+    const lenses: LensSpec[] = [];
+    const lensRanges: { start: number; end: number }[] = [];
+    let lastEnd = -1;
+    for (const run of runs) {
+      if (lenses.length >= maxLenses) break;
+      const end = run.start + run.length;
+      for (
+        let at = Math.max(4, run.start);
+        at + 3 < end && lenses.length < maxLenses;
+        at += 4
+      ) {
+        if (at <= lastEnd) continue;
+        lenses.push({ index: at, count: 4 });
+        lensRanges.push({ start: at, end: at + 3 });
+        lastEnd = at + 3;
+      }
     }
-    const bottomStart = runLength + 6;
-    for (let i = 0; i < bottomCount; i++) {
-      positions.push(bottomStart + 4 + i * 4);
+    if (!lenses.length) continue;
+    lenses.sort((a, b) => a.index - b.index);
+    // Переезды — в оставшихся прямых, не внутри разъездов.
+    let levelsUsed = 0;
+    if (inv.level > 0) {
+      let lastLevel = -2;
+      for (let i = 0; i < baseItems.length; i++) {
+        if (baseItems[i].kind !== 'straight') continue;
+        if (
+          lensRanges.some(
+            (r) => i >= r.start && i <= r.end,
+          )
+        ) {
+          continue;
+        }
+        if (i - lastLevel < 2) continue;
+        baseItems[i] = { kind: 'level' };
+        levelsUsed++;
+        lastLevel = i;
+        if (levelsUsed >= inv.level) break;
+      }
     }
-    if (!positions.length) continue;
-    const { items, lenses } = buildStadium(runLength, positions);
+    if (inv.level > 0 && levelsUsed === 0) continue;
+    const items = baseItems;
     try {
       const built = new LayoutBuilder().buildLoop(items, lenses, {
         slop: 8,
