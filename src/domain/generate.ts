@@ -335,13 +335,16 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
   // Seed привязан к числу треков в истории: каждая следующая генерация
   // начинает с другого места, поэтому формы чередуются, а не повторяются.
   const baseSeed = options.seed ?? historyCount + 1;
-  const dfsSolutions = solveNetworkDfs(inv, {
-    maxPieces: 100,
-    maxNodes: 50000,
-    maxResults: 4,
-    timeMs: Math.min(2200, options.matchingTimeBudgetMs ?? 2200),
-    seed: baseSeed,
-  });
+  const dfsSolutions =
+    inv.switch >= 12 && inv.curve >= 30
+      ? solveNetworkDfs(inv, {
+          maxPieces: 100,
+          maxNodes: 50000,
+          maxResults: 4,
+          timeMs: Math.min(2200, options.matchingTimeBudgetMs ?? 2200),
+          seed: baseSeed,
+        })
+      : [];
   const v2Solutions: V2Like[] = dfsSolutions.slice();
   if (
     !v2Solutions.length ||
