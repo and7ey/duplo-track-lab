@@ -1,12 +1,14 @@
 import { countPieces } from '../domain/builder';
 import type { Counts, Inventory, Joint, PieceModel } from '../domain/types';
 import { checkLayout, hasCollisions, layoutFingerprint } from '../domain/verify';
-import { pieceById, portById, STANDARD_CATALOG } from './catalog';
+import { connectorsMate, pieceById, portById, STANDARD_CATALOG } from './catalog';
 import { ExactLayout } from './layout';
+import { Alg } from './exact';
 import { convert, placeWye, type WyeNode } from './wye';
 import { validateExactLayout } from './validate';
 
 export interface NetworkDfsOptions {
+  start?: 'wye' | 'crossing';
   maxPieces?: number;
   maxNodes?: number;
   maxResults?: number;
@@ -37,6 +39,7 @@ interface WyeState {
 
 const CURVE = pieceById(STANDARD_CATALOG, 'curve')!;
 const STRAIGHT = pieceById(STANDARD_CATALOG, 'straight')!;
+const CROSSING = pieceById(STANDARD_CATALOG, 'crossing')!;
 const LEVEL = pieceById(STANDARD_CATALOG, 'level')!;
 const key = (p: OpenPort) => `${p.piece}.${p.port}`;
 
@@ -146,26 +149,34 @@ export function solveNetworkDfs(
     bridge: inv.bridge,
   };
   const layout = new ExactLayout();
-  const root = placeWye(layout, null);
-  if (!root) return [];
-  available.switch -= 3;
-  const open: OpenPort[] = [
-    root.stems.a,
-    root.stems.b,
-    root.stems.c,
-  ];
-  const wyes: WyeState[] = [
-    {
+  const open: OpenPort[] = [];
+  const wyes: WyeState[] = [];
+  const crossingStart = options.start === 'crossing';
+  if (crossingStart) {
+    if (inv.crossing < 1) return [];
+    const crossing = layout.place(CROSSING, Alg.zero, Alg.zero, Alg.zero, 0);
+    available.crossing--;
+    for (const p of CROSSING.ports) {
+      if (p.kind !== 'sealed') open.push({ piece: crossing.id, port: p.id });
+    }
+  } else {
+    const root = placeWye(layout, null);
+    if (!root) return [];
+    available.switch -= 3;
+    open.push(root.stems.a, root.stems.b, root.stems.c);
+    wyes.push({
       node: root,
       open: new Set([
         key(root.stems.a),
         key(root.stems.b),
         key(root.stems.c),
       ]),
-    },
-  ];
+    });
+  }
+  const startEntry = crossingStart ? 'a' : 'stem';
   const results: NetworkDfsSolution[] = [];
   const seen = new Set<string>();
+  const visited = new Set<string>();
   let nodes = 0;
 
   const snapshot = () => ({
@@ -208,7 +219,7 @@ export function solveNetworkDfs(
     if (hasCollisions(converted.pieces, converted.joints)) return;
     const check = checkLayout(converted.pieces, converted.joints, {
       piece: 0,
-      entry: 'stem',
+      entry: startEntry,
     });
     if (!check.ok) return;
     const counts = countPieces(converted.pieces);
@@ -236,6 +247,7 @@ export function solveNetworkDfs(
   const actions = (port: OpenPort): number => {
     let n = 0;
     if (available.switch >= 3) n++;
+    if (available.crossing >= 1) n++;
     const w = wyeOf(port);
     if (w) {
       const b = key(w.node.stems.b);
@@ -289,6 +301,15 @@ export function solveNetworkDfs(
       return;
     }
     if (layout.pieces.length >= maxPieces) return;
+    const stateKey = open
+      .map((p) => {
+        const pose = layout.port(p.piece, p.port);
+        return `${pose.x.toString()}|${pose.y.toString()}|${pose.z.toString()}|${pose.h}`;
+      })
+      .sort()
+      .join(';') + `|${available.switch}|${available.curve}|${available.straight}|${available.level}|${available.crossing}`;
+    if (visited.has(stateKey)) return;
+    visited.add(stateKey);
     const port = mcv();
     if (!port) return;
     const w = wyeOf(port);
@@ -347,7 +368,38 @@ export function solveNetworkDfs(
       }
     }
 
-    // 3. Точный стык с другим открытым портом.
+    // 3. Поставить X-пересечение как узел.
+    if (available.crossing >= 1) {
+      const entries = CROSSING.ports.filter((p) => p.kind !== 'sealed');
+      for (const entry of shuffle(entries, rng)) {
+        const snap = snapshot();
+        try {
+          const pose = layout.port(port.piece, port.port);
+          const kind = portById(layout.pieces[port.piece].type, port.port)!.kind;
+          if (!connectorsMate(kind, entry.kind)) {
+            restore(snap);
+            continue;
+          }
+          const placed = layout.attach(CROSSING, entry.id, pose, kind, {
+            piece: port.piece,
+            port: port.port,
+          });
+          available.crossing--;
+          removeOpen(port);
+          for (const p of CROSSING.ports) {
+            if (p.id === entry.id || p.kind === 'sealed') continue;
+            open.push({ piece: placed.id, port: p.id });
+          }
+          dfs();
+        } catch {
+          // откат
+        }
+        restore(snap);
+        if (Date.now() > deadline || nodes > maxNodes || results.length >= maxResults) return;
+      }
+    }
+
+    // 4. Точный стык с другим открытым портом.
     const joins = shuffle(
       open.filter((other) => {
         if (other === port) return false;

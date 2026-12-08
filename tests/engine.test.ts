@@ -30,6 +30,14 @@ describe('exact geometry engine', () => {
 
   it('has an exact catalogue with ports, heights and connector kinds', () => {
     expect(validateCatalog(STANDARD_CATALOG)).toEqual([]);
+    const crossing = pieceById(STANDARD_CATALOG, 'crossing')!;
+    expect(crossing.ports.length).toBe(4);
+    expect(crossing.routes.map((r) => `${r.from}-${r.to}`)).toEqual([
+      'a-b',
+      'b-a',
+      'c-d',
+      'd-c',
+    ]);
     const ramp = pieceById(STANDARD_CATALOG, 'ramp')!;
     const span = pieceById(STANDARD_CATALOG, 'span')!;
     const straight = pieceById(STANDARD_CATALOG, 'straight')!;

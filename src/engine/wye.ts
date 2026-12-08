@@ -7,6 +7,8 @@ import { Alg } from './exact';
 import { portById, pieceById, STANDARD_CATALOG } from './catalog';
 import { ExactLayout, type PlacedPiece } from './layout';
 import { rotateVector } from './pose';
+import { buildBridgeEdge } from './bridgeEdge';
+import { validateExactLayout, type ExactValidation } from './validate';
 
 export interface WyeNode {
   a: PlacedPiece;
@@ -356,4 +358,34 @@ export function solveV2Many(
     if (attempt > 60) break;
   }
   return out;
+}
+
+
+/** v2-сеть с точным 3D-мостом: ramp/span/span/ramp между двумя развязками. */
+export function solveV2Bridge(inv: InventoryLike): {
+  exact: ExactLayout;
+  bridgeUses: number;
+  validation: ExactValidation;
+  crestZ: number;
+} | null {
+  if (inv.bridge < 1 || inv.switch < 6 || inv.curve < 20) return null;
+  const layout = new ExactLayout();
+  const root = placeWye(layout, null);
+  if (!root) return null;
+  const bridge = buildBridgeEdge(layout, root.stems.a);
+  if (!bridge) return null;
+  const child = placeWye(layout, bridge.end);
+  if (!child) return null;
+  if (!addBalloon(layout, root)) return null;
+  if (!addBalloon(layout, child)) return null;
+  const validation = validateExactLayout(layout);
+  if (!validation.ok) return null;
+  let crestZ = 0;
+  for (const p of layout.pieces) {
+    for (const port of Object.values(p.ports)) {
+      const z = port.z.toNumber();
+      if (z > crestZ) crestZ = z;
+    }
+  }
+  return { exact: layout, bridgeUses: 1, validation, crestZ };
 }
