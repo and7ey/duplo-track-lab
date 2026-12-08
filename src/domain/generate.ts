@@ -365,6 +365,9 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
         seed: baseSeed + i,
         attempts: 20,
         timeBudgetMs: budgetMs,
+        // Форму чередуем по истории: иначе rewrite-поиск повторяет
+        // один и тот же многоугольник.
+        sides: [3, 4, 6, 12][historyCount % 4],
       });
       if (!solution || !solution.check.ok) continue;
       remember({

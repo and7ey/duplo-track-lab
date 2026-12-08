@@ -16,6 +16,8 @@ export interface NetworkSolverOptions {
   seed?: number;
   attempts?: number;
   timeBudgetMs?: number;
+  /** Желаемое число сторон rewrite-многоугольника (3, 4, 6 или 12). */
+  sides?: number;
 }
 
 export interface NetworkSolution {
@@ -288,12 +290,17 @@ export function solveNetwork(
     );
   const baseSeed = options.seed ?? (Date.now() & 0x7fffffff);
   const start = Date.now();
-  const shapeOptions =
+  const allShapes =
     options.inventory.straight + options.inventory.level >= 8
       ? [3, 4, 6, 12]
       : [3, 4];
+  const requested =
+    options.sides && allShapes.includes(options.sides)
+      ? options.sides
+      : undefined;
+  const shapeOptions = requested ? [requested] : allShapes;
   const preferredSides =
-    shapeOptions[Math.abs(baseSeed) % shapeOptions.length];
+    requested ?? allShapes[Math.abs(baseSeed) % allShapes.length];
   let best: NetworkSolution | null = null;
   let bestScore = Infinity;
   // Быстрый детерминированный проход: равные стороны, максимум разъездов,
@@ -317,7 +324,7 @@ export function solveNetwork(
   for (let i = 0; i < attempts; i++) {
     if (Date.now() - start > (options.timeBudgetMs ?? 2500)) break;
     const rng = mulberry32((baseSeed + i * 104729) >>> 0);
-    const sol = tryBuild(options.inventory, rng, target);
+    const sol = tryBuild(options.inventory, rng, target, requested);
     if (!sol) continue;
     // Максимум стрелок, затем близость к цели. Небольшой бонус
     // предпочитаемой форме делает разные seed визуально разными.
