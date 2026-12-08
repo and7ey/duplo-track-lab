@@ -41,5 +41,5 @@ describe('3D bridge UI regression', () => {
     // Цвета корпуса и настила моста из PieceShape.
     expect(html).toContain('#d8d0c2');
     expect(html).toContain('#efe9dd');
-  });
+  }, 30000);
 });

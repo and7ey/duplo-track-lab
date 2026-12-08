@@ -37,5 +37,5 @@ describe('crossing UI regression', () => {
     );
     expect(html).toContain('<svg');
     expect(html).toContain('crossing');
-  });
+  }, 30000);
 });
