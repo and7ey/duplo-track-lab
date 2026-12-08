@@ -233,6 +233,8 @@ const ru: Dict = {
     'Готовая сеть из офлайн-галереи для этого инвентаря — без поиска в браузере.',
   'gen.note.v2':
     'Сеть собрана точным движком v2: стыки в ℚ(√2,√3), затем проверка коллизий и маршрута поезда.',
+  'gen.note.crossing':
+    'Сеть с X-пересечением; замыкание с измеренным натягом {mm} мм, затем проверка маршрута поезда.',
   'gen.error.generic.title': 'Не получилось собрать трек.',
   'gen.error.generic.advice':
     'Попробуй изменить количество деталей или нажать «Собрать другой трек».',
@@ -518,6 +520,8 @@ const en: Dict = {
     'A ready network from the offline gallery for this inventory — no search in the browser.',
   'gen.note.v2':
     'Built by the exact v2 engine: joints in ℚ(√2,√3), then collision and train-route checks.',
+  'gen.note.crossing':
+    'Network with an X-crossing; closure uses a measured {mm} mm forced fit, then train-route checks.',
   'gen.error.generic.title': 'Could not build the track.',
   'gen.error.generic.advice':
     'Try changing the number of pieces or press “Build another track”.',

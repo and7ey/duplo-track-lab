@@ -28,6 +28,7 @@ export interface ExactJoint {
 export class ExactLayout {
   pieces: PlacedPiece[] = [];
   joints: ExactJoint[] = [];
+  forcedMm: number[] = [];
 
   place(
     type: PieceType,
@@ -100,6 +101,29 @@ export class ExactLayout {
       throw new Error(`Несовместимые соединители ${kindA}/${kindB}`);
     }
     this.joints.push({ a, b });
+  }
+
+  /** Соединение с натягом: только для классических форм с люфтом. */
+  connectForced(
+    a: { piece: number; port: string },
+    b: { piece: number; port: string },
+    slop: number,
+  ): number | null {
+    const pa = this.port(a.piece, a.port);
+    const pb = this.port(b.piece, b.port);
+    const kindA = portById(this.pieces[a.piece].type, a.port)!.kind;
+    const kindB = portById(this.pieces[b.piece].type, b.port)!.kind;
+    if (!connectorsMate(kindA, kindB)) return null;
+    let gap = Math.hypot(
+      pa.x.sub(pb.x).toNumber(),
+      pa.y.sub(pb.y).toNumber(),
+      pa.z.sub(pb.z).toNumber(),
+    );
+    if (gap > slop) return null;
+    if ((pa.h + 12) % 24 !== pb.h) return null;
+    this.joints.push({ a, b });
+    this.forcedMm.push(gap);
+    return gap;
   }
 
   port(piece: number, port: string): ExactPose {

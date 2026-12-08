@@ -29,6 +29,7 @@ import { pickLoopNearTarget, loopItems } from './loopLibrary';
 import { pickGalleryLayout } from './gallery';
 import { solveV2Many } from '../engine/wye';
 import { solveNetworkDfs } from '../engine/networkDfs';
+import { solveCrossingFigureEight } from '../engine/crossing';
 import type {
   SearchFamily,
   SearchPhase,
@@ -311,6 +312,7 @@ interface V2Like {
   total: number;
   fingerprint: string;
   check: LayoutCheck;
+  flexMm?: number;
 }
 
 function generateGeneralOnly(options: GenerateOptions): GenerateResult {
@@ -362,6 +364,23 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       v2Solutions.push(solution);
     }
   }
+  if (inv.crossing >= 1 && inv.curve >= 24 && inv.straight >= 2) {
+    const crossing = solveCrossingFigureEight();
+    if (
+      crossing &&
+      !v2Solutions.some((x) => x.fingerprint === crossing.fingerprint)
+    ) {
+      v2Solutions.push({
+        pieces: crossing.pieces,
+        joints: crossing.joints,
+        counts: crossing.counts,
+        total: crossing.total,
+        fingerprint: crossing.fingerprint,
+        check: crossing.check,
+        flexMm: crossing.forcedMm,
+      });
+    }
+  }
   if (v2Solutions.length) {
     // Чередуем размер сети v2, а не всегда берём максимум.
     const groups = new Map<number, typeof v2Solutions>();
@@ -403,6 +422,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
         matching: false,
         lapsToCover: chosen.check.lapsToCover,
         startEntry: 'stem',
+        ...(chosen.flexMm ? { flexMm: chosen.flexMm } : {}),
       };
       return {
         ok: true,
@@ -410,12 +430,15 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
         check: chosen.check,
         target,
         tries: v2Solutions.length,
-        usedSwitches: true,
+        usedSwitches: chosen.counts.switch > 0,
         repeated: options.seen?.has(chosen.fingerprint) ?? false,
         repeatKind: options.seen?.has(chosen.fingerprint)
           ? 'history'
           : undefined,
-        note: t(lang, 'gen.note.v2'),
+        note:
+          chosen.flexMm !== undefined
+            ? t(lang, 'gen.note.crossing', { mm: chosen.flexMm.toFixed(1) })
+            : t(lang, 'gen.note.v2'),
       };
     }
   }
@@ -1013,6 +1036,23 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
         solutions.push(solution);
       }
     }
+    if (inv.crossing >= 1 && inv.curve >= 24 && inv.straight >= 2) {
+      const crossing = solveCrossingFigureEight();
+      if (
+        crossing &&
+        !solutions.some((x) => x.fingerprint === crossing.fingerprint)
+      ) {
+        solutions.push({
+          pieces: crossing.pieces,
+          joints: crossing.joints,
+          counts: crossing.counts,
+          total: crossing.total,
+          fingerprint: crossing.fingerprint,
+          check: crossing.check,
+          flexMm: crossing.forcedMm,
+        });
+      }
+    }
     if (solutions.length) {
       const chosen = solutions.reduce((a, b) =>
         b.total > a.total ? b : a,
@@ -1033,6 +1073,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
         matching: false,
         lapsToCover: chosen.check.lapsToCover,
         startEntry: 'stem',
+        ...(chosen.flexMm ? { flexMm: chosen.flexMm } : {}),
       };
       return {
         ok: true,
@@ -1040,12 +1081,15 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
         check: chosen.check,
         target,
         tries: solutions.length,
-        usedSwitches: true,
+        usedSwitches: chosen.counts.switch > 0,
         repeated: options.seen?.has(chosen.fingerprint) ?? false,
         repeatKind: options.seen?.has(chosen.fingerprint)
           ? 'history'
           : undefined,
-        note: t(lang, 'gen.note.v2'),
+        note:
+          chosen.flexMm !== undefined
+            ? t(lang, 'gen.note.crossing', { mm: chosen.flexMm.toFixed(1) })
+            : t(lang, 'gen.note.v2'),
       };
     }
   }
