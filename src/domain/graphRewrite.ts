@@ -51,19 +51,22 @@ function buildStadium(
   inv: Inventory,
   rng: () => number,
 ): { items: SeqItem[]; lenses: LensSpec[] } {
-  const top: SeqItem[] = [];
-  for (let i = 0; i < runLength; i++) top.push({ kind: 'straight' });
-  // Мост заменяет 8 прямых; ставим его в верхний пробег.
+  // Прямоугольная база: четыре прямых пробега и четыре угла по 90°.
+  const sides: SeqItem[][] = [];
+  for (let side = 0; side < 4; side++) {
+    const run: SeqItem[] = [];
+    for (let i = 0; i < runLength; i++) run.push({ kind: 'straight' });
+    sides.push(run);
+  }
   if (inv.bridge > 0 && runLength >= 12) {
     const at = 4 + Math.floor(rng() * 4);
-    top.splice(at, 8, { kind: 'bridge', span: 0 });
+    sides[0].splice(at, 8, { kind: 'bridge', span: 0 });
   }
-  const bottom: SeqItem[] = [];
-  for (let i = 0; i < runLength; i++) bottom.push({ kind: 'straight' });
-  const items: SeqItem[] = [...top];
-  for (let i = 0; i < 6; i++) items.push({ kind: 'curve', turn: 1 });
-  items.push(...bottom);
-  for (let i = 0; i < 6; i++) items.push({ kind: 'curve', turn: 1 });
+  const items: SeqItem[] = [];
+  for (const side of sides) {
+    items.push(...side);
+    for (let i = 0; i < 3; i++) items.push({ kind: 'curve', turn: 1 });
+  }
   return {
     items,
     lenses: lensPositions.map((index) => ({ index, count: 4 })),
