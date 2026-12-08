@@ -4,18 +4,32 @@ import { checkLayout, hasCollisions, layoutFingerprint } from '../domain/verify'
 import { connectorsMate, pieceById, portById, STANDARD_CATALOG } from './catalog';
 import { ExactLayout } from './layout';
 import { Alg } from './exact';
+import { stepExact } from './pose';
 import { convert, placeWye, type WyeNode } from './wye';
 import { validateExactLayout } from './validate';
-import { approachKey, buildReachTable } from './reachability';
+import { approachKey, buildReachTable, buildResourceReachTable, pathCosts, type ReachCost } from './reachability';
 
 export interface NetworkDfsOptions {
   start?: 'wye' | 'crossing';
   lookahead?: number;
+  /** Точная проверка замыкания по остаткам инвентаря (по умолчанию включена). */
+  reversePrune?: boolean;
+  /** Горизонт таблицы ресурсной достижимости, шагов. */
+  reverseHorizon?: number;
+  /** Достраивать зазоры путями S/L/R (по умолчанию включено). */
+  fillGaps?: boolean;
   maxPieces?: number;
   maxNodes?: number;
   maxResults?: number;
   timeMs?: number;
   seed?: number;
+  /** Счётчики отсечения (для тестов и бенчмарков). */
+  stats?: NetworkDfsStats;
+}
+
+export interface NetworkDfsStats {
+  reverseChecks: number;
+  reversePruned: number;
 }
 
 export interface NetworkDfsSolution {
@@ -181,6 +195,185 @@ export function solveNetworkDfs(
   const seen = new Set<string>();
   const visited = new Set<string>();
   let nodes = 0;
+  const stats = options.stats;
+  if (stats) {
+    stats.reverseChecks = 0;
+    stats.reversePruned = 0;
+  }
+  const horizon = options.reverseHorizon ?? 10;
+  let resourceTable: ReturnType<typeof buildResourceReachTable> | null = null;
+
+  const isBalloonPair = (a: OpenPort, b: OpenPort): boolean =>
+    wyes.some((w) => {
+      const ka = key(w.node.stems.b);
+      const kb = key(w.node.stems.c);
+      return (
+        w.open.has(ka) &&
+        w.open.has(kb) &&
+        ((key(a) === ka && key(b) === kb) ||
+          (key(a) === kb && key(b) === ka))
+      );
+    });
+
+  /**
+   * Кратчайшая последовательность S/L/R, которая доводит путь из from
+   * до одного из target-портов, не выходя за остаток кривых и прямых.
+   * Возвращает null, если пути в пределах горизонта нет.
+   */
+  const findPathSequence = (
+    from: OpenPort,
+    targets: OpenPort[],
+    budget: ReachCost,
+    maxSteps: number,
+  ): { seq: ('S' | 'L' | 'R')[]; to: OpenPort } | null => {
+    const targetPoses = targets.map((t) => ({
+      port: t,
+      pose: layout.port(t.piece, t.port),
+    }));
+    const start = layout.port(from.piece, from.port);
+    interface PathNode {
+      pose: typeof start;
+      seq: ('S' | 'L' | 'R')[];
+      curve: number;
+      straight: number;
+    }
+    const queue: PathNode[] = [
+      { pose: start, seq: [], curve: 0, straight: 0 },
+    ];
+    const seen = new Map<string, ReachCost[]>();
+    seen.set(`${start.x.toString()}|${start.y.toString()}|${start.h}`, [
+      { curve: 0, straight: 0 },
+    ]);
+    const mating = (a: typeof start, b: typeof start) =>
+      a.x.equals(b.x) &&
+      a.y.equals(b.y) &&
+      a.z.equals(b.z) &&
+      (a.h + 12) % 24 === b.h;
+    for (let head = 0; head < queue.length; head++) {
+      const node = queue[head];
+      if (node.seq.length > 0) {
+        const hit = targetPoses.find((t) => mating(node.pose, t.pose));
+        if (hit) return { seq: node.seq, to: hit.port };
+      }
+      if (node.seq.length >= maxSteps) continue;
+      for (const ch of ['S', 'L', 'R'] as const) {
+        const cost = {
+          curve: node.curve + (ch === 'S' ? 0 : 1),
+          straight: node.straight + (ch === 'S' ? 1 : 0),
+        };
+        if (cost.curve > budget.curve || cost.straight > budget.straight) {
+          continue;
+        }
+        const pose = stepExact(node.pose, ch);
+        const k = `${pose.x.toString()}|${pose.y.toString()}|${pose.h}`;
+        const known = seen.get(k) ?? [];
+        if (
+          known.some(
+            (c) => c.curve <= cost.curve && c.straight <= cost.straight,
+          )
+        ) {
+          continue;
+        }
+        const kept = known.filter(
+          (c) => !(cost.curve <= c.curve && cost.straight <= c.straight),
+        );
+        kept.push(cost);
+        seen.set(k, kept);
+        queue.push({
+          pose,
+          seq: [...node.seq, ch],
+          curve: cost.curve,
+          straight: cost.straight,
+        });
+      }
+    }
+    return null;
+  };
+
+  /**
+   * Точная проверка: можно ли закрыть все открытые порты точными стыками,
+   * петлями и путями S/L/R из оставшихся кривых и прямых в пределах горизонта.
+   * Применяется, когда новых развязок и пересечений поставить уже нельзя —
+   * тогда это полный перебор вариантов замыкания.
+   *
+   * Пути S/L/R — ровно те действия, которые умеет DFS (плюс стык и петля),
+   * поэтому если проверка не нашла ни одного варианта, DFS тоже не сможет
+   * закрыться.
+   */
+  const canCloseRemaining = (): boolean => {
+    const budget: ReachCost = {
+      curve: available.curve,
+      straight: available.straight + available.level,
+    };
+    if (open.length % 2 !== 0) return false;
+    if (open.length === 0) return true;
+    if (!resourceTable) resourceTable = buildResourceReachTable(horizon);
+
+    const edge = (a: OpenPort, b: OpenPort): ReachCost[] => {
+      const pa = layout.port(a.piece, a.port);
+      const pb = layout.port(b.piece, b.port);
+      if (
+        pa.x.equals(pb.x) &&
+        pa.y.equals(pb.y) &&
+        pa.z.equals(pb.z) &&
+        (pa.h + 12) % 24 === pb.h
+      ) {
+        return [{ curve: 0, straight: 0 }];
+      }
+      if (budget.curve >= 10 && isBalloonPair(a, b)) {
+        return [{ curve: 10, straight: 0 }];
+      }
+      return pathCosts(resourceTable!, pa, pb, budget);
+    };
+
+    const memo = new Map<string, boolean>();
+    const solve = (
+      remaining: OpenPort[],
+      curve: number,
+      straight: number,
+    ): boolean => {
+      if (!remaining.length) return true;
+      const memoKey =
+        remaining.map(key).sort().join(';') + `|${curve}|${straight}`;
+      const known = memo.get(memoKey);
+      if (known !== undefined) return known;
+      let best: { at: number; options: { j: number; cost: ReachCost }[] } | null =
+        null;
+      for (let i = 0; i < remaining.length; i++) {
+        const options: { j: number; cost: ReachCost }[] = [];
+        for (let j = 0; j < remaining.length; j++) {
+          if (i === j) continue;
+          for (const cost of edge(remaining[i], remaining[j])) {
+            if (cost.curve <= curve && cost.straight <= straight) {
+              options.push({ j, cost });
+            }
+          }
+        }
+        if (!options.length) {
+          memo.set(memoKey, false);
+          return false;
+        }
+        if (!best || options.length < best.options.length) {
+          best = { at: i, options };
+        }
+      }
+      if (!best) return true;
+      for (const { j, cost } of best.options) {
+        const next = remaining.filter(
+          (_, index) => index !== best!.at && index !== j,
+        );
+        if (
+          solve(next, curve - cost.curve, straight - cost.straight)
+        ) {
+          memo.set(memoKey, true);
+          return true;
+        }
+      }
+      memo.set(memoKey, false);
+      return false;
+    };
+    return solve(open.slice(), budget.curve, budget.straight);
+  };
 
   const snapshot = () => ({
     pieces: layout.pieces.length,
@@ -323,6 +516,21 @@ export function solveNetworkDfs(
       .join(';') + `|${available.switch}|${available.curve}|${available.straight}|${available.level}|${available.crossing}`;
     if (visited.has(stateKey)) return;
     visited.add(stateKey);
+    const canGrowWye =
+      available.switch >= 3 &&
+      available.straight + available.level >= 2 &&
+      layout.pieces.length + 5 <= maxPieces;
+    if (
+      options.reversePrune !== false &&
+      !canGrowWye &&
+      available.crossing < 1
+    ) {
+      if (stats) stats.reverseChecks++;
+      if (!canCloseRemaining()) {
+        if (stats) stats.reversePruned++;
+        return;
+      }
+    }
     const port = mcv();
     if (!port) return;
     const w = wyeOf(port);
@@ -442,6 +650,84 @@ export function solveNetworkDfs(
       }
       restore(snap);
       if (Date.now() > deadline || nodes > maxNodes || results.length >= maxResults) return;
+    }
+
+    // 5. Достроить зазор путём S/L/R из остатков инвентаря.
+    // Это действие делает ресурсную достижимость точной моделью замыкания:
+    // если таблица не находит ни одного пути, состояние действительно мёртвое.
+    if (options.fillGaps !== false && open.length > 1 && open.length <= 8) {
+      const budget: ReachCost = {
+        curve: available.curve,
+        straight: available.straight + available.level,
+      };
+      const maxSteps = Math.min(
+        horizon,
+        budget.curve + budget.straight,
+      );
+      if (maxSteps > 0) {
+        const others = shuffle(
+          open.filter((other) => other !== port),
+          rng,
+        );
+        const found = findPathSequence(port, others, budget, maxSteps);
+        if (found) {
+          const snap = snapshot();
+          try {
+            let cur = { piece: port.piece, port: port.port };
+            let ok = true;
+            for (const ch of found.seq) {
+              const pose = layout.port(cur.piece, cur.port);
+              const kind = portById(
+                layout.pieces[cur.piece].type,
+                cur.port,
+              )!.kind;
+              if (ch === 'S') {
+                const type = available.straight > 0 ? STRAIGHT : LEVEL;
+                if (type === STRAIGHT && available.straight <= 0) {
+                  ok = false;
+                  break;
+                }
+                if (type === LEVEL && available.level <= 0) {
+                  ok = false;
+                  break;
+                }
+                const placed = layout.attach(type, 'a', pose, kind, cur);
+                if (type === STRAIGHT) available.straight--;
+                else available.level--;
+                cur = { piece: placed.id, port: 'b' };
+              } else if (ch === 'L') {
+                if (available.curve <= 0) {
+                  ok = false;
+                  break;
+                }
+                const placed = layout.attach(CURVE, 'a', pose, kind, cur);
+                available.curve--;
+                cur = { piece: placed.id, port: 'b' };
+              } else {
+                if (available.curve <= 0) {
+                  ok = false;
+                  break;
+                }
+                const placed = layout.attach(CURVE, 'b', pose, kind, cur);
+                available.curve--;
+                cur = { piece: placed.id, port: 'a' };
+              }
+            }
+            if (ok) {
+              layout.connect(cur, {
+                piece: found.to.piece,
+                port: found.to.port,
+              });
+              removeOpen(port);
+              removeOpen(found.to);
+              dfs();
+            }
+          } catch {
+            // откат
+          }
+          restore(snap);
+        }
+      }
     }
   };
 
