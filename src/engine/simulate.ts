@@ -1,5 +1,5 @@
 import { checkLayout, type LayoutCheck } from '../domain/verify';
-import { convert } from './wye';
+import { convert, convertWithBridgeMacro } from './wye';
 import type { ExactLayout } from './layout';
 
 export interface ExactSimulation {
@@ -15,7 +15,12 @@ export interface ExactSimulation {
  * затем проверяется связность, состояния стрелок и маршрут поезда.
  */
 export function simulateExact(layout: ExactLayout): ExactSimulation {
-  const { pieces, joints } = convert(layout);
+  const hasBridgeParts = layout.pieces.some(
+    (p) => p.type.id === 'ramp' || p.type.id === 'span',
+  );
+  const { pieces, joints } = hasBridgeParts
+    ? convertWithBridgeMacro(layout)
+    : convert(layout);
   const check = checkLayout(pieces, joints, { piece: 0, entry: 'stem' });
   const covered = new Set(check.route.map((t) => t.piece)).size;
   return {

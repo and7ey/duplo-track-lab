@@ -25,6 +25,7 @@ describe('v2 3D bridge network', () => {
 });
 
 import { solveV2BridgeLayout } from '../src/engine/wye';
+import { simulateExact } from '../src/engine/simulate';
 
 describe('v2 bridge in the UI model', () => {
   it('collapses ramp/span/span/ramp into one exact bridge macro', () => {
@@ -46,5 +47,8 @@ describe('v2 bridge in the UI model', () => {
     expect(result.check.ok).toBe(true);
     expect(result.check.route.length).toBeGreaterThan(0);
     expect(result.pieces.some((p) => p.kind === 'bridge')).toBe(true);
+    const sim = simulateExact(result.exact);
+    expect(sim.ok).toBe(true);
+    expect(sim.coveredPieces).toBe(result.pieces.length);
   });
 });

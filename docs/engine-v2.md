@@ -190,3 +190,8 @@ simFails      — 0
 
 UI-регрессия: `tests/ui.bridge.test.tsx` рендерит `TrackCanvas` и проверяет
 цвета корпуса и настила моста. Доменный тест — в `tests/engine.bridge.test.ts`.
+
+`simulateExact` теперь сам распознаёт точную сеть с мостом и конвертирует её
+через `convertWithBridgeMacro`; поэтому 3D-сеть проходит симулятор покрытия
+деталей. Замер: 1000 прогонов `solveV2Bridge` + `simulateExact` — 785 мс,
+0 ошибок.
