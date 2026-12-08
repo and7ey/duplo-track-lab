@@ -242,6 +242,8 @@ const ru: Dict = {
   'gen.note.theta':
     'Общий прямой участок делят два круга: стрелки выбирают, в какой круг ехать.',
   'gen.note.thetaBridge': 'Общий участок поднят на мост.',
+  'gen.note.matching':
+    'Сеть собрана общим поиском по открытым портам, а не из фиксированного шаблона.',
   'gen.note.flex':
     'Форма собирается с небольшим натягом ~{mm} мм на стыках — это нормально для пересечения 6376.',
   'gen.rec.curves': 'Для круга нужно ещё {n}.',
@@ -505,6 +507,8 @@ const en: Dict = {
   'gen.note.theta':
     'Two loops share the same straight run: the switches choose which loop to take.',
   'gen.note.thetaBridge': 'The shared run is raised onto a bridge.',
+  'gen.note.matching':
+    'This network was assembled by the open-port search, not from a fixed template.',
   'gen.note.flex':
     'This shape is assembled with a small ~{mm} mm stretch at the joints — normal for crossing 6376.',
   'gen.rec.curves': 'A closed loop needs {n} more.',

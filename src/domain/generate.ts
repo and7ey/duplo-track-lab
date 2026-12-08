@@ -1498,6 +1498,10 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     }
   }
 
+  if (chosen.matching) {
+    note = (note ? note + ' ' : '') + t(lang, 'gen.note.matching');
+  }
+
   const clearance = minimumClearance(chosen.build.pieces, chosen.build.joints);
   if (
     chosen.overpasses === 0 &&
