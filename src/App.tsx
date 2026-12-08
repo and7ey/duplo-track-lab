@@ -178,6 +178,9 @@ export default function App() {
     forceCrossing:
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).has('crossing'),
+    forceBridge:
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).has('bridge'),
     lang: language,
   });
 

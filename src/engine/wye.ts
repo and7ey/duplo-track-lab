@@ -277,6 +277,120 @@ export function convert(layout: ExactLayout): {
   return { pieces, joints };
 }
 
+/**
+ * Конвертация точной сети с 3D-мостом в старую модель.
+ * Четыре точные детали ramp + span + span + ramp (320 + 192 + 192 + 320)
+ * схлопываются в один макропредмет «мост» длиной 1024 мм: старая модель и
+ * рендер уже знают эту форму, а высота арки совпадает с 76.8 мм.
+ */
+export function convertWithBridgeMacro(layout: ExactLayout): {
+  pieces: PieceModel[];
+  joints: Joint[];
+} {
+  const isBridgePart = (id: number) => {
+    const type = layout.pieces[id]?.type.id;
+    return type === 'ramp' || type === 'span';
+  };
+  const bridgePieces = layout.pieces.filter((p) => isBridgePart(p.id));
+  if (bridgePieces.length !== 4) {
+    throw new Error(`Ожидался мост из 4 деталей, найдено ${bridgePieces.length}`);
+  }
+  const ramps = bridgePieces.filter((p) => p.type.id === 'ramp');
+  if (ramps.length !== 2) throw new Error('В мосте должно быть 2 пандуса');
+
+  // Пандус, чей низ стыкуется с обычной деталью, — начало моста.
+  const externalJointFor = (piece: number, port: string) =>
+    layout.joints.find(
+      (j) =>
+        (j.a.piece === piece && j.a.port === port) ||
+        (j.b.piece === piece && j.b.port === port),
+    );
+  const startRamp = ramps.find((p) => {
+    const joint = externalJointFor(p.id, 'low');
+    if (!joint) return false;
+    const other = joint.a.piece === p.id ? joint.b.piece : joint.a.piece;
+    return !isBridgePart(other);
+  });
+  const endRamp = ramps.find((p) => {
+    if (p.id === startRamp?.id) return false;
+    const joint = externalJointFor(p.id, 'low');
+    if (!joint) return false;
+    const other = joint.a.piece === p.id ? joint.b.piece : joint.a.piece;
+    return !isBridgePart(other);
+  });
+  if (!startRamp || !endRamp) throw new Error('Не найдены концы моста');
+
+  // Мост встанет на место первой выброшенной детали, после остальных.
+  const macroId = layout.pieces.length - bridgePieces.length;
+  const macro: PieceModel = {
+    id: macroId,
+    kind: 'bridge',
+    x: startRamp.pose.x.toNumber(),
+    y: startRamp.pose.y.toNumber(),
+    heading: headingDegrees(startRamp.pose.h),
+    ports: {},
+    switchState: 0,
+  };
+  macro.ports.a = worldPort('bridge', macro, 'a');
+  macro.ports.b = worldPort('bridge', macro, 'b');
+
+  const idMap = new Map<number, number>();
+  const pieces: PieceModel[] = [];
+  for (const p of layout.pieces) {
+    if (isBridgePart(p.id)) continue;
+    const kind = OLD_KIND[p.type.id];
+    if (!kind) throw new Error(`Нет старого вида для ${p.type.id}`);
+    const piece: PieceModel = {
+      id: pieces.length,
+      kind,
+      x: p.pose.x.toNumber(),
+      y: p.pose.y.toNumber(),
+      heading: headingDegrees(p.pose.h),
+      ports: {},
+      switchState: 0,
+    };
+    for (const port of p.type.ports) {
+      piece.ports[port.id] = worldPort(kind, piece, port.id);
+    }
+    idMap.set(p.id, pieces.length);
+    pieces.push(piece);
+  }
+  idMap.set(startRamp.id, macroId);
+  idMap.set(endRamp.id, macroId);
+  pieces.push(macro);
+
+  const joints: Joint[] = [];
+  for (const j of layout.joints) {
+    const mapped = (ref: { piece: number; port: string }) => {
+      if (isBridgePart(ref.piece)) {
+        if (ref.piece === startRamp.id && ref.port === 'low') {
+          return { piece: macroId, port: 'a' };
+        }
+        if (ref.piece === endRamp.id && ref.port === 'low') {
+          return { piece: macroId, port: 'b' };
+        }
+        return null;
+      }
+      const piece = idMap.get(ref.piece);
+      return piece === undefined ? null : { piece, port: ref.port };
+    };
+    const a = mapped(j.a);
+    const b = mapped(j.b);
+    if (!a || !b) continue;
+    const pa = pieces[a.piece].ports[a.port];
+    const pb = pieces[b.piece].ports[b.port];
+    if (!pa || !pb) continue;
+    joints.push({
+      id: joints.length,
+      a,
+      b,
+      x: (pa.x + pb.x) / 2,
+      y: (pa.y + pb.y) / 2,
+    });
+  }
+  return { pieces, joints };
+}
+
 function totalOf(counts: Counts): number {
   return (
     counts.straight +
@@ -388,4 +502,49 @@ export function solveV2Bridge(inv: InventoryLike): {
     }
   }
   return { exact: layout, bridgeUses: 1, validation, crestZ };
+}
+
+export interface BridgeSolution {
+  exact: ExactLayout;
+  pieces: PieceModel[];
+  joints: Joint[];
+  counts: Counts;
+  total: number;
+  fingerprint: string;
+  check: LayoutCheck;
+  crestZ: number;
+  bridgeUses: number;
+}
+
+/**
+ * Точная 3D-сеть с мостом в старой модели (мост = один макропредмет).
+ * Нужна UI: маршрут поезда и рендер работают с существующим видом «мост».
+ */
+export function solveV2BridgeLayout(inv: InventoryLike): BridgeSolution | null {
+  const solved = solveV2Bridge(inv);
+  if (!solved) return null;
+  let converted: { pieces: PieceModel[]; joints: Joint[] };
+  try {
+    converted = convertWithBridgeMacro(solved.exact);
+  } catch {
+    return null;
+  }
+  if (hasCollisions(converted.pieces, converted.joints)) return null;
+  const counts = countPieces(converted.pieces);
+  const check = checkLayout(converted.pieces, converted.joints, {
+    piece: 0,
+    entry: 'stem',
+  });
+  if (!check.ok) return null;
+  return {
+    exact: solved.exact,
+    pieces: converted.pieces,
+    joints: converted.joints,
+    counts,
+    total: totalOf(counts),
+    fingerprint: layoutFingerprint(converted.pieces),
+    check,
+    crestZ: solved.crestZ,
+    bridgeUses: solved.bridgeUses,
+  };
 }

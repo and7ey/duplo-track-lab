@@ -23,3 +23,28 @@ describe('v2 3D bridge network', () => {
     expect(kinds.has('span')).toBe(true);
   });
 });
+
+import { solveV2BridgeLayout } from '../src/engine/wye';
+
+describe('v2 bridge in the UI model', () => {
+  it('collapses ramp/span/span/ramp into one exact bridge macro', () => {
+    const inv = {
+      straight: 50,
+      curve: 50,
+      switch: 50,
+      level: 50,
+      crossing: 4,
+      bridge: 2,
+    };
+    const result = solveV2BridgeLayout(inv);
+    expect(result).not.toBeNull();
+    if (!result) return;
+    expect(result.crestZ).toBeCloseTo(76.8, 6);
+    expect(result.counts.bridge).toBe(1);
+    expect(result.counts.switch).toBe(6);
+    expect(result.counts.curve).toBe(20);
+    expect(result.check.ok).toBe(true);
+    expect(result.check.route.length).toBeGreaterThan(0);
+    expect(result.pieces.some((p) => p.kind === 'bridge')).toBe(true);
+  });
+});

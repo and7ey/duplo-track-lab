@@ -27,7 +27,7 @@ import { solveGeneralGraph } from './graphSolver';
 import { solveRandomGraph } from './randomGraph';
 import { pickLoopNearTarget, loopItems } from './loopLibrary';
 import { pickGalleryLayout } from './gallery';
-import { solveV2Many } from '../engine/wye';
+import { solveV2Many, solveV2BridgeLayout } from '../engine/wye';
 import { solveNetworkDfs } from '../engine/networkDfs';
 import { solveCrossingFigureEight } from '../engine/crossing';
 import type {
@@ -81,6 +81,8 @@ export interface GenerateOptions {
   previousSwitchCount?: number;
   /** Принудительно выбрать crossing-сеть (для UI-регрессии). */
   forceCrossing?: boolean;
+  /** Принудительно выбрать точную 3D-сеть с мостом. */
+  forceBridge?: boolean;
   /** Колбэк реального прогресса: снимки собираемой сети. */
   onProgress?: SearchProgressHandler;
   /** Только общий поиск по портам, без шаблонных семейств. */
@@ -316,6 +318,8 @@ interface V2Like {
   check: LayoutCheck;
   flexMm?: number;
   startEntry?: 'a' | 'stem';
+  nameKey?: LayoutNameKey;
+  overpasses?: number;
 }
 
 function generateGeneralOnly(options: GenerateOptions): GenerateResult {
@@ -385,6 +389,25 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       });
     }
   }
+  if (inv.bridge >= 1 && inv.switch >= 12 && inv.curve >= 20) {
+    const bridge = solveV2BridgeLayout(inv);
+    if (
+      bridge &&
+      !v2Solutions.some((x) => x.fingerprint === bridge.fingerprint)
+    ) {
+      v2Solutions.push({
+        pieces: bridge.pieces,
+        joints: bridge.joints,
+        counts: bridge.counts,
+        total: bridge.total,
+        fingerprint: bridge.fingerprint,
+        check: bridge.check,
+        startEntry: 'stem',
+        nameKey: 'bridge',
+        overpasses: 0,
+      });
+    }
+  }
   if (options.forceCrossing) {
     const crossing = v2Solutions.find((x) => x.counts.crossing > 0);
     if (crossing) {
@@ -422,6 +445,37 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       };
     }
   }
+  if (options.forceBridge) {
+    const bridge = solveV2BridgeLayout(inv);
+    if (bridge) {
+      const bbox = layoutBBox(bridge.pieces);
+      return {
+        ok: true,
+        layout: {
+          pieces: bridge.pieces,
+          joints: bridge.joints,
+          counts: bridge.counts,
+          total: bridge.total,
+          bbox,
+          fingerprint: bridge.fingerprint,
+          name: layoutName(lang, 'bridge', ''),
+          nameKey: 'bridge',
+          overpasses: 0,
+          source: 'solver',
+          solverKind: 'v2',
+          matching: false,
+          lapsToCover: bridge.check.lapsToCover,
+          startEntry: 'stem',
+        },
+        check: bridge.check,
+        target,
+        tries: v2Solutions.length,
+        usedSwitches: bridge.counts.switch > 0,
+        repeated: false,
+        note: t(lang, 'gen.note.bridge3d'),
+      };
+    }
+  }
   if (v2Solutions.length) {
     // Чередуем размер сети v2, а не всегда берём максимум.
     const groups = new Map<number, typeof v2Solutions>();
@@ -455,9 +509,9 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
         total: chosen.total,
         bbox,
         fingerprint: chosen.fingerprint,
-        name: layoutName(lang, 'switchWeb', ''),
-        nameKey: 'switchWeb',
-        overpasses: 0,
+        name: layoutName(lang, chosen.nameKey ?? 'switchWeb', ''),
+        nameKey: chosen.nameKey ?? 'switchWeb',
+        overpasses: chosen.overpasses ?? 0,
         source: 'solver',
         solverKind: 'v2',
         matching: false,
@@ -938,6 +992,38 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     };
   }
 
+  if (options.forceBridge) {
+    const bridge = solveV2BridgeLayout(inv);
+    if (bridge) {
+      const bbox = layoutBBox(bridge.pieces);
+      return {
+        ok: true,
+        layout: {
+          pieces: bridge.pieces,
+          joints: bridge.joints,
+          counts: bridge.counts,
+          total: bridge.total,
+          bbox,
+          fingerprint: bridge.fingerprint,
+          name: layoutName(lang, 'bridge', ''),
+          nameKey: 'bridge',
+          overpasses: 0,
+          source: 'solver',
+          solverKind: 'v2',
+          matching: false,
+          lapsToCover: bridge.check.lapsToCover,
+          startEntry: 'stem',
+        },
+        check: bridge.check,
+        target,
+        tries: 1,
+        usedSwitches: true,
+        repeated: false,
+        note: t(lang, 'gen.note.bridge3d'),
+      };
+    }
+  }
+
   // Быстрый путь для наборов без стрелок: берём готовую замкнутую петлю
   // из предрасчитанной библиотеки. В браузере не выполняется поиск.
   if (
@@ -1095,6 +1181,25 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
         });
       }
     }
+    if (inv.bridge >= 1 && inv.switch >= 6 && inv.curve >= 20) {
+      const bridge = solveV2BridgeLayout(inv);
+      if (
+        bridge &&
+        !solutions.some((x) => x.fingerprint === bridge.fingerprint)
+      ) {
+        solutions.push({
+          pieces: bridge.pieces,
+          joints: bridge.joints,
+          counts: bridge.counts,
+          total: bridge.total,
+          fingerprint: bridge.fingerprint,
+          check: bridge.check,
+          startEntry: 'stem',
+          nameKey: 'bridge',
+          overpasses: 0,
+        });
+      }
+    }
     if (options.forceCrossing) {
       const crossing = solutions.find((x) => x.counts.crossing > 0);
       if (crossing) {
@@ -1132,6 +1237,40 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
         };
       }
     }
+    if (options.forceBridge) {
+      const bridge = solutions.find((x) => x.counts.bridge > 0);
+      if (bridge) {
+        const bbox = layoutBBox(bridge.pieces);
+        return {
+          ok: true,
+          layout: {
+            pieces: bridge.pieces,
+            joints: bridge.joints,
+            counts: bridge.counts,
+            total: bridge.total,
+            bbox,
+            fingerprint: bridge.fingerprint,
+            name: layoutName(lang, bridge.nameKey ?? 'bridge', ''),
+            nameKey: bridge.nameKey ?? 'bridge',
+            overpasses: bridge.overpasses ?? 0,
+            source: 'solver',
+            solverKind: 'v2',
+            matching: false,
+            lapsToCover: bridge.check.lapsToCover,
+            startEntry: bridge.startEntry ?? 'stem',
+          },
+          check: bridge.check,
+          target,
+          tries: solutions.length,
+          usedSwitches: bridge.counts.switch > 0,
+          repeated: options.seen?.has(bridge.fingerprint) ?? false,
+          repeatKind: options.seen?.has(bridge.fingerprint)
+            ? 'history'
+            : undefined,
+          note: t(lang, 'gen.note.bridge3d'),
+        };
+      }
+    }
     if (solutions.length) {
       const chosen = solutions.reduce((a, b) =>
         b.total > a.total ? b : a,
@@ -1144,9 +1283,9 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
         total: chosen.total,
         bbox,
         fingerprint: chosen.fingerprint,
-        name: layoutName(lang, 'switchWeb', ''),
-        nameKey: 'switchWeb',
-        overpasses: 0,
+        name: layoutName(lang, chosen.nameKey ?? 'switchWeb', ''),
+        nameKey: chosen.nameKey ?? 'switchWeb',
+        overpasses: chosen.overpasses ?? 0,
         source: 'solver',
         solverKind: 'v2',
         matching: false,

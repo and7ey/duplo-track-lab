@@ -235,6 +235,8 @@ const ru: Dict = {
     'Сеть собрана точным движком v2: стыки в ℚ(√2,√3), затем проверка коллизий и маршрута поезда.',
   'gen.note.crossing':
     'Сеть с X-пересечением; замыкание с измеренным натягом {mm} мм, затем проверка маршрута поезда.',
+  'gen.note.bridge3d':
+    'Точная 3D-сеть: пандусы и арки в ℚ(√2,√3), вершина моста 76.8 мм, все стыки и маршрут проверены.',
   'gen.error.generic.title': 'Не получилось собрать трек.',
   'gen.error.generic.advice':
     'Попробуй изменить количество деталей или нажать «Собрать другой трек».',
@@ -522,6 +524,8 @@ const en: Dict = {
     'Built by the exact v2 engine: joints in ℚ(√2,√3), then collision and train-route checks.',
   'gen.note.crossing':
     'Network with an X-crossing; closure uses a measured {mm} mm forced fit, then train-route checks.',
+  'gen.note.bridge3d':
+    'Exact 3D network: ramps and arches in ℚ(√2,√3), bridge crest 76.8 mm, all joints and the train route verified.',
   'gen.error.generic.title': 'Could not build the track.',
   'gen.error.generic.advice':
     'Try changing the number of pieces or press “Build another track”.',
