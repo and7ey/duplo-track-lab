@@ -241,6 +241,7 @@ const ru: Dict = {
     'Мост разделён на две половины, между ними {straights} на опорах.',
   'gen.note.theta':
     'Общий прямой участок делят два круга: стрелки выбирают, в какой круг ехать.',
+  'gen.note.thetaBridge': 'Общий участок поднят на мост.',
   'gen.note.flex':
     'Форма собирается с небольшим натягом ~{mm} мм на стыках — это нормально для пересечения 6376.',
   'gen.rec.curves': 'Для круга нужно ещё {n}.',
@@ -503,6 +504,7 @@ const en: Dict = {
     'The bridge is split into two halves with {straights} on supports between them.',
   'gen.note.theta':
     'Two loops share the same straight run: the switches choose which loop to take.',
+  'gen.note.thetaBridge': 'The shared run is raised onto a bridge.',
   'gen.note.flex':
     'This shape is assembled with a small ~{mm} mm stretch at the joints — normal for crossing 6376.',
   'gen.rec.curves': 'A closed loop needs {n} more.',

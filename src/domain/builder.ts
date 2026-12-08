@@ -169,7 +169,7 @@ export class LayoutBuilder {
   }
 
   /** Мост с необязательной вставкой прямых между половинами. */
-  private addBridge(
+  addBridge(
     cursor: PortRef | null,
     span: number,
   ): PortRef {

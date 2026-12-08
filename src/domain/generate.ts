@@ -656,10 +656,9 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   if (
     inv.switch >= 2 &&
     inv.curve >= 20 &&
-    inv.straight >= 3 &&
     inv.crossing === 0 &&
-    inv.level === 0 &&
-    inv.bridge === 0
+    inv.bridge <= 1 &&
+    (inv.bridge === 0 ? inv.straight >= 1 : inv.straight >= 8)
   ) {
     tries++;
     const variants = solveTheta(inv, 1500);
@@ -672,6 +671,10 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       // Заметный бонус за ветвление: иначе тета проигрывает разъездам.
       score -= 45;
       score -= solution.counts.switch * 8;
+      // Тета с мостом/переездом использует редкие детали — даём ей шанс
+      // выиграть у rewrite-многоугольника.
+      if (solution.counts.bridge > 0) score -= 80;
+      if (solution.counts.level > 0) score -= 8;
       if (avoid.has(fp)) score += 30;
       score += rng() * 1.5;
       consider({
@@ -1482,6 +1485,9 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
 
   if (chosen.solverKind === 'theta') {
     note = (note ? note + ' ' : '') + t(lang, 'gen.note.theta');
+    if (chosen.counts.bridge > 0) {
+      note = (note ? note + ' ' : '') + t(lang, 'gen.note.thetaBridge');
+    }
   }
 
   const clearance = minimumClearance(chosen.build.pieces, chosen.build.joints);

@@ -1,12 +1,12 @@
 import { LayoutBuilder } from './builder';
-import { aStarPath, type Step } from './astar';
-import { localPaths, toWorld, type Pose } from './geometry';
 import {
   checkLayout,
   hasCollisions,
+  layoutBBox,
   layoutFingerprint,
   type LayoutCheck,
 } from './verify';
+import { rotatePieces } from './transform';
 import type { Counts, Inventory, Joint, PieceModel, PortRef } from './types';
 
 export interface ThetaSolution {
@@ -20,43 +20,30 @@ export interface ThetaSolution {
   check: LayoutCheck;
 }
 
-const CELL = 64;
-const key = (x: number, y: number) =>
-  `${Math.round(x / CELL)}:${Math.round(y / CELL)}`;
+/**
+ * Проверенные последовательности для теты: два плеча A→B для каждой
+ * длины общего участка. Это не случайная топология, а параметрическое
+ * семейство: L/R — кривые, S — прямая. Мост имеет ту же длину, что 8 прямых,
+ * поэтому для него используется набор span=8.
+ */
+const THETA_SEQUENCES: Record<number, [string, string]> = {
+  1: ['LLLLLSLLLLL', 'RRRRRSRRRRR'],
+  2: ['LLLLLSSLLLLL', 'RRRRRSSRRRRR'],
+  3: ['LLLLLSSSLLLLL', 'RRRRRSSSRRRRR'],
+  4: ['LLLLLLRRLLLLLL', 'RRRRRLRRLRRRRR'],
+  5: ['LLLLLLRSRLLLLLL', 'RRRRRSLRRLRRRRR'],
+  6: ['LLLLLLRSRLSLLLLL', 'RRRRRRLSSLRRRRRR'],
+  7: ['LLLLLLRSRLSSLLLLL', 'RRRRRSLRRLSSRRRRR'],
+  8: ['LLLLLSSLRRLSSLLLLL', 'RRRRRSLRSSSRLRRRRR'],
+};
 
-/** Занятые клетки; вокруг стыкуемых портов делаем окно, иначе путь не выйдет. */
-function occupancy(
-  b: LayoutBuilder,
-  ignore: Pose[],
-): Set<string> {
-  const set = new Set<string>();
-  const near = (c: string) => {
-    const [x, y] = c.split(':').map(Number);
-    return ignore.some(
-      (p) =>
-        Math.abs(x - Math.round(p.x / CELL)) <= 3 &&
-        Math.abs(y - Math.round(p.y / CELL)) <= 3,
-    );
-  };
-  for (const piece of b.pieces) {
-    for (const path of localPaths(piece.kind, piece.bridgeSpan)) {
-      for (const pt of path.points) {
-        const p = toWorld(piece, pt);
-        const c = key(p.x, p.y);
-        if (!near(c)) set.add(c);
-      }
-    }
-  }
-  return set;
-}
-
-function addPath(
+function addSequence(
   b: LayoutBuilder,
   attach: PortRef,
-  path: Step[],
+  sequence: string,
 ): PortRef {
   let cur = attach;
-  for (const step of path) {
+  for (const step of sequence) {
     if (step === 'S') {
       const piece = b.add('straight', cur, 'a');
       cur = { piece: piece.id, port: 'b' };
@@ -92,50 +79,68 @@ function totalOf(counts: Counts): number {
   );
 }
 
+/** Заменяет до трёх прямых на переезды, если они есть в наборе. */
+function useLevelCrossings(b: LayoutBuilder, inv: Inventory): void {
+  if (inv.level <= 0) return;
+  const neighbours = new Map<number, number[]>();
+  for (const joint of b.joints) {
+    for (const ref of [joint.a, joint.b]) {
+      const list = neighbours.get(ref.piece) ?? [];
+      list.push(ref === joint.a ? joint.b.piece : joint.a.piece);
+      neighbours.set(ref.piece, list);
+    }
+  }
+  let converted = 0;
+  const limit = Math.min(inv.level, 3);
+  for (const piece of b.pieces) {
+    if (converted >= limit) break;
+    if (piece.kind !== 'straight') continue;
+    const adjacent = neighbours.get(piece.id) ?? [];
+    if (adjacent.some((id) => b.pieces[id]?.kind === 'level')) continue;
+    piece.kind = 'level';
+    converted++;
+  }
+}
+
 /**
  * «Тета»: два круга соединяет общий прямой участок между двумя стрелками.
  * Стрелки стоят на концах общего участка; плечи одной стрелки уходят в
  * разные круги. Поезд может пройти общий участок в обе стороны — всё зависит
- * от того, с какого круга он пришёл.
+ * от того, с какого круга он пришёл. Общий участок может быть мостом,
+ * а отдельные прямые — переездами.
  */
 function buildTheta(
   inv: Inventory,
   span: number,
-  deadline: number,
+  useBridge: boolean,
 ): ThetaSolution | null {
-  if (span < 1 || inv.switch < 2 || inv.straight < span) return null;
+  if (span < 1 || inv.switch < 2) return null;
+  const sequences = THETA_SEQUENCES[span];
+  if (!sequences) return null;
+  if (useBridge && (span !== 8 || inv.bridge < 1)) return null;
+  if (!useBridge && inv.straight < span) return null;
 
   const b = new LayoutBuilder();
   const a = b.add('switch', null, 'stem');
   let cursor: PortRef = { piece: a.id, port: 'stem' };
-  for (let i = 0; i < span; i++) {
-    const piece = b.add('straight', cursor, 'a');
-    cursor = { piece: piece.id, port: 'b' };
+  if (useBridge) {
+    cursor = b.addBridge(cursor, 0);
+  } else {
+    for (let i = 0; i < span; i++) {
+      const piece = b.add('straight', cursor, 'a');
+      cursor = { piece: piece.id, port: 'b' };
+    }
   }
   const c = b.add('switch', cursor, 'stem');
 
   // Плечи соединяем накрест: левое плечо A — с правым B и наоборот.
   // Так получаются два разных круга над и под общим участком.
-  const pairs: [PortRef, PortRef][] = [
-    [{ piece: a.id, port: 'l' }, { piece: c.id, port: 'r' }],
-    [{ piece: a.id, port: 'r' }, { piece: c.id, port: 'l' }],
+  const pairs: [PortRef, PortRef, string][] = [
+    [{ piece: a.id, port: 'l' }, { piece: c.id, port: 'r' }, sequences[0]],
+    [{ piece: a.id, port: 'r' }, { piece: c.id, port: 'l' }, sequences[1]],
   ];
-  for (const [from, to] of pairs) {
-    if (Date.now() > deadline) return null;
-    const pa = b.portPose(from);
-    const pb = b.portPose(to);
-    const path = aStarPath({
-      start: pa,
-      target: pb,
-      blocked: occupancy(b, [pa, pb]),
-      maxCurves: inv.curve,
-      maxStraights: Math.max(0, inv.straight - span),
-      slop: 8,
-      nodeLimit: 300000,
-      deadline,
-    });
-    if (!path) return null;
-    const end = addPath(b, from, path);
+  for (const [from, to, sequence] of pairs) {
+    const end = addSequence(b, from, sequence);
     try {
       b.connect(end, to, true, 8);
     } catch {
@@ -144,13 +149,23 @@ function buildTheta(
     if (hasCollisions(b.pieces, b.joints)) return null;
   }
 
+  useLevelCrossings(b, inv);
   const counts = countPieces(b.pieces);
   if (
     counts.curve > inv.curve ||
     counts.straight > inv.straight ||
+    counts.level > inv.level ||
+    counts.bridge > inv.bridge ||
     counts.switch > inv.switch
   ) {
     return null;
+  }
+  if (inv.level > 0 && counts.level === 0) return null;
+
+  // Для единообразия с остальными формами кладём тету горизонтально.
+  const box = layoutBBox(b.pieces);
+  if (box.maxY - box.minY > box.maxX - box.minX) {
+    rotatePieces(b.pieces, b.joints, 90);
   }
   const check = checkLayout(b.pieces, b.joints, {
     piece: a.id,
@@ -174,18 +189,31 @@ function buildTheta(
  */
 export function solveTheta(
   inv: Inventory,
-  timeBudgetMs = 2000,
+  _timeBudgetMs = 2000,
 ): ThetaSolution[] {
-  if (inv.switch < 2 || inv.curve < 20 || inv.straight < 3) return [];
-  const deadline = Date.now() + timeBudgetMs;
-  // Для теты нужно ~3 общих прямых на каждый шаг: сам общий участок и
-  // по одной вставке в каждый круг. Больше 8 шагов A* уже не находит.
-  const maxSpan = Math.min(8, Math.floor(inv.straight / 3));
+  if (
+    inv.switch < 2 ||
+    inv.curve < 20 ||
+    inv.crossing > 0 ||
+    inv.bridge > 1
+  ) {
+    return [];
+  }
+
+  // С мостом общий участок — это мост на 8 прямых; два круга дают ещё
+  // по несколько прямых. Если прямых мало, мостовая тета не помещается.
+  if (inv.bridge === 1) {
+    if (inv.straight < 8) return [];
+    const solution = buildTheta(inv, 8, true);
+    return solution ? [solution] : [];
+  }
+
+  if (inv.straight < 1) return [];
   const out: ThetaSolution[] = [];
-  for (let span = maxSpan; span >= 1; span--) {
-    if (Date.now() > deadline) break;
-    const solution = buildTheta(inv, span, deadline);
+  for (let span = 8; span >= 1; span--) {
+    const solution = buildTheta(inv, span, false);
     if (solution) out.push(solution);
+    if (out.length >= 3) break;
   }
   return out;
 }

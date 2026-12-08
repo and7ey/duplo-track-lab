@@ -21,7 +21,7 @@ describe('theta solver', () => {
     expect(solution.span).toBeGreaterThanOrEqual(1);
     expect(solution.counts.switch).toBe(2);
     expect(solution.counts.straight).toBeGreaterThanOrEqual(
-      solution.span * 2,
+      solution.span,
     );
     expect(solution.check.ok).toBe(true);
     expect(solution.counts.curve).toBeLessThanOrEqual(inv.curve);
@@ -85,4 +85,59 @@ describe('theta solver', () => {
     }
     expect(totals.size).toBeGreaterThan(1);
   }, 40000);
+});
+
+describe('theta with level crossings and a bridge', () => {
+  it('uses level crossings on the loops', () => {
+    const solutions = solveTheta(
+      { ...inv, level: 1, straight: 6 },
+      5000,
+    );
+    expect(solutions.length).toBeGreaterThan(0);
+    const solution = solutions[0];
+    expect(solution.counts.level).toBeGreaterThanOrEqual(1);
+    expect(solution.check.ok).toBe(true);
+  });
+
+  it('puts a bridge on the shared run when one bridge kit is available', () => {
+    const solutions = solveTheta(
+      {
+        ...inv,
+        straight: 16,
+        curve: 30,
+        bridge: 1,
+      },
+      5000,
+    );
+    expect(solutions.length).toBe(1);
+    const solution = solutions[0];
+    expect(solution.counts.bridge).toBe(1);
+    expect(solution.counts.switch).toBe(2);
+    expect(solution.span).toBe(8);
+    expect(solution.check.ok).toBe(true);
+    expect(solution.counts.straight).toBeLessThanOrEqual(16);
+  });
+
+  it('is selected by the generator with a bridge and a level crossing', () => {
+    const result = generateLayout({
+      inventory: {
+        straight: 20,
+        curve: 30,
+        switch: 2,
+        level: 1,
+        crossing: 0,
+        bridge: 1,
+      },
+      fraction: 1,
+      seed: 1,
+      attempts: 300,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.nameKey).toBe('theta');
+    expect(result.layout.solverKind).toBe('theta');
+    expect(result.layout.counts.bridge).toBe(1);
+    expect(result.layout.counts.level).toBeGreaterThanOrEqual(1);
+    expect(result.check.ok).toBe(true);
+  }, 20000);
 });
