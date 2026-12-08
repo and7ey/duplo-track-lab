@@ -19,6 +19,8 @@ export type SearchFamily =
   | 'graph'
   | 'wye'
   | 'random'
+  | 'library'
+  | 'gallery'
   | 'template';
 
 export interface SearchPoint {

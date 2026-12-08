@@ -91,7 +91,7 @@ export interface LayoutModel {
   /** Форма собрана солвером сетей. */
   source?: 'solver';
   /** Каким солвером: порт-граф или rewrite. */
-  solverKind?: 'port' | 'rewrite' | 'theta' | 'graph' | 'wye' | 'random';
+  solverKind?: 'port' | 'rewrite' | 'theta' | 'graph' | 'wye' | 'random' | 'library' | 'gallery';
   /** Сеть собрана общим open-port matching. */
   matching?: boolean;
   /** Сколько кругов нужно, чтобы поезд проехал все детали. */

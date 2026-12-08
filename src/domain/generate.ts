@@ -25,6 +25,8 @@ import { solveWyeGraph } from './wyeTree';
 import { solveRingGraph } from './wyeRing';
 import { solveGeneralGraph } from './graphSolver';
 import { solveRandomGraph } from './randomGraph';
+import { pickLoopNearTarget, loopItems } from './loopLibrary';
+import { pickGalleryLayout } from './gallery';
 import type {
   SearchFamily,
   SearchPhase,
@@ -228,7 +230,7 @@ interface Candidate {
   flexMm?: number;
   bridgeSpan?: number;
   solver?: boolean;
-  solverKind?: 'port' | 'rewrite' | 'theta' | 'graph' | 'wye' | 'random';
+  solverKind?: 'port' | 'rewrite' | 'theta' | 'graph' | 'wye' | 'random' | 'library' | 'gallery';
   matching?: boolean;
 }
 
@@ -316,6 +318,73 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     };
   }
   const avoid = options.avoid ?? new Set<string>();
+  const gallery = pickGalleryLayout(
+    inv,
+    options.seed ?? 1,
+    options.previousSwitchCount,
+  );
+  if (gallery && !avoid.has(gallery.fingerprint)) {
+    const check = checkLayout(gallery.pieces, gallery.joints, {
+      piece: 0,
+      entry: 'stem',
+    });
+    if (check.ok && !hasCollisions(gallery.pieces, gallery.joints)) {
+      const bbox = layoutBBox(gallery.pieces);
+      options.onProgress?.({
+        seq: 1,
+        batch: 1,
+        attempt: 1,
+        phase: 'stage',
+        family: 'gallery',
+        pieces: [],
+        joints: [],
+        openPorts: [],
+        counts: countPieces([]),
+        total: 0,
+      });
+      options.onProgress?.({
+        seq: 2,
+        batch: 1,
+        attempt: 1,
+        phase: 'candidate',
+        family: 'gallery',
+        pieces: gallery.pieces,
+        joints: gallery.joints,
+        openPorts: [],
+        counts: gallery.counts,
+        total: gallery.total,
+      });
+      const layout: LayoutModel = {
+        pieces: gallery.pieces,
+        joints: gallery.joints,
+        counts: gallery.counts,
+        total: gallery.total,
+        bbox,
+        fingerprint: gallery.fingerprint,
+        name: layoutName(lang, 'switchWeb', ''),
+        nameKey: 'switchWeb',
+        overpasses: 0,
+        source: 'solver',
+        solverKind: 'gallery',
+        matching: false,
+        lapsToCover: check.lapsToCover,
+        startEntry: 'stem',
+      };
+      return {
+        ok: true,
+        layout,
+        check,
+        target,
+        tries: 1,
+        usedSwitches: true,
+        repeated: options.seen?.has(gallery.fingerprint) ?? false,
+        repeatKind: options.seen?.has(gallery.fingerprint)
+          ? 'history'
+          : undefined,
+        note: t(lang, 'gen.note.gallery'),
+      };
+    }
+  }
   const historyCount = Object.values(
     options.nameKeyCounts ?? {},
   ).reduce((sum, n) => sum + n, 0);
@@ -341,7 +410,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     fingerprint: string;
     nameKey: LayoutNameKey;
     startEntry: 'a' | 'stem';
-    solverKind: 'port' | 'rewrite' | 'graph' | 'wye' | 'random';
+    solverKind: 'port' | 'rewrite' | 'graph' | 'wye' | 'random' | 'library' | 'gallery';
     matching: boolean;
     wyeWyes?: number;
     wyeMode?: string;
@@ -707,6 +776,117 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       advice: t(lang, 'gen.error.curves.advice', { n: missing }),
       missingCurves: missing,
     };
+  }
+
+  // Быстрый путь для наборов без стрелок: берём готовую замкнутую петлю
+  // из предрасчитанной библиотеки. В браузере не выполняется поиск.
+  if (
+    inv.switch === 0 &&
+    inv.crossing === 0 &&
+    inv.bridge === 0 &&
+    target <= 20
+  ) {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const loop = pickLoopNearTarget(
+        inv,
+        target,
+        (options.seed ?? Date.now()) + attempt * 7919,
+      );
+      if (!loop) break;
+      try {
+        const built = new LayoutBuilder().buildLoop(
+          loopItems(loop.seq),
+          [],
+          { slop: 8 },
+        );
+        const check = checkLayout(built.pieces, built.joints, {
+          piece: 0,
+          entry: 'a',
+        });
+        if (!check.ok || hasCollisions(built.pieces, built.joints)) continue;
+        const counts = countPieces(built.pieces);
+        const total = totalOf(counts);
+        if (
+          counts.curve > inv.curve ||
+          counts.straight > inv.straight ||
+          counts.level > inv.level
+        ) {
+          continue;
+        }
+        const bbox = layoutBBox(built.pieces);
+        const fingerprint = layoutFingerprint(built.pieces);
+        const nameKey = nameKeyForLayout(
+          built.pieces,
+          bbox,
+          check.lapsToCover,
+        );
+        options.onProgress?.({
+          seq: 1,
+          batch: 1,
+          attempt: 1,
+          phase: 'stage',
+          family: 'library',
+          pieces: [],
+          joints: [],
+          openPorts: [],
+          counts: countPieces([]),
+          total: 0,
+        });
+        options.onProgress?.({
+          seq: 2,
+          batch: 1,
+          attempt: 1,
+          phase: 'candidate',
+          family: 'library',
+          pieces: built.pieces,
+          joints: built.joints,
+          openPorts: [],
+          counts,
+          total,
+        });
+        const seenBefore = options.seen?.has(fingerprint) ?? false;
+        const seenSimple =
+          options.seenSimpleOval === true &&
+          counts.switch === 0 &&
+          counts.curve === 12 &&
+          counts.straight === 2;
+        const repeated = seenBefore || seenSimple;
+        const repeatKind = seenSimple
+          ? ('simple-oval' as const)
+          : seenBefore
+            ? ('history' as const)
+            : undefined;
+        const layout: LayoutModel = {
+          pieces: built.pieces,
+          joints: built.joints,
+          counts,
+          total,
+          bbox,
+          fingerprint,
+          name: layoutName(lang, nameKey, ''),
+          nameKey,
+          overpasses: 0,
+          source: 'solver',
+          solverKind: 'library',
+          matching: false,
+          lapsToCover: check.lapsToCover,
+          startEntry: 'a',
+        };
+        return {
+          ok: true,
+          layout,
+          check,
+          target,
+          tries: 1,
+          usedSwitches: false,
+          repeated,
+          repeatKind,
+          note: t(lang, 'gen.note.library'),
+        };
+      } catch {
+        // Битая запись библиотеки — пробуем следующую.
+      }
+    }
   }
 
   const rng = mulberry32(

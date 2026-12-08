@@ -56,11 +56,11 @@ describe('free port-growth graph engine', () => {
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.layout.solverKind).toBe('random');
+    expect(['gallery', 'random']).toContain(result.layout.solverKind);
     expect(result.layout.counts.switch).toBeGreaterThanOrEqual(12);
     expect(result.layout.counts.level).toBeGreaterThanOrEqual(1);
     expect(result.check.ok).toBe(true);
-    expect(result.note).toContain('без готовых шаблонов');
+    expect(result.note).toMatch(/без готовых шаблонов|офлайн-галереи/);
   }, 60000);
 
   it('gives different tracks on consecutive generations', async () => {
@@ -80,7 +80,7 @@ describe('free port-growth graph engine', () => {
       });
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      expect(result.layout.solverKind).toBe('random');
+      expect(['gallery', 'random']).toContain(result.layout.solverKind);
       fingerprints.add(result.layout.fingerprint);
       switches.add(result.layout.counts.switch);
       avoid.add(result.layout.fingerprint);

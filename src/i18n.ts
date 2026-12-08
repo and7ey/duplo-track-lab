@@ -227,6 +227,10 @@ const ru: Dict = {
     'Сеть собрана из трёхходовых развязок: деревья, кольца, хорды и разворотные петли, а не готовая форма.',
   'gen.note.random':
     'Сеть выращена свободным перебором портов: новые развязки, хорды и петли, без готовых шаблонов.',
+  'gen.note.library':
+    'Готовый замкнутый трек из предрасчитанной библиотеки — без поиска в браузере.',
+  'gen.note.gallery':
+    'Готовая сеть из офлайн-галереи для этого инвентаря — без поиска в браузере.',
   'gen.error.generic.title': 'Не получилось собрать трек.',
   'gen.error.generic.advice':
     'Попробуй изменить количество деталей или нажать «Собрать другой трек».',
@@ -506,6 +510,10 @@ const en: Dict = {
     'This network is built from three-way switch junctions: trees, rings, chords and turning loops, not a fixed shape.',
   'gen.note.random':
     'The network was grown by free port exploration: new junctions, chords and loops, no fixed templates.',
+  'gen.note.library':
+    'A ready closed track from the precomputed library — no search in the browser.',
+  'gen.note.gallery':
+    'A ready network from the offline gallery for this inventory — no search in the browser.',
   'gen.error.generic.title': 'Could not build the track.',
   'gen.error.generic.advice':
     'Try changing the number of pieces or press “Build another track”.',
