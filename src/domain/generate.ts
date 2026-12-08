@@ -72,6 +72,8 @@ export interface GenerateOptions {
   matchingTimeBudgetMs?: number;
   /** Бюджет свободного роста random-движка, мс. */
   randomTimeBudgetMs?: number;
+  /** Сколько стрелок было в предыдущем треке (для чередования размера). */
+  previousSwitchCount?: number;
   /** Колбэк реального прогресса: снимки собираемой сети. */
   onProgress?: SearchProgressHandler;
   /** Только общий поиск по портам, без шаблонных семейств. */
@@ -400,7 +402,12 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
         groups.set(pick.counts.switch, list);
       }
       const keys = [...groups.keys()].sort((a, b) => a - b);
-      const offset = Math.abs(baseSeed) % keys.length;
+      let offset = Math.abs(baseSeed) % keys.length;
+      const previous = options.previousSwitchCount;
+      if (previous !== undefined && keys.length > 1) {
+        const at = keys.indexOf(previous);
+        if (at >= 0) offset = (at + 1) % keys.length;
+      }
       let chosen: GeneralPick | null = null;
       for (let step = 0; step < keys.length; step++) {
         const list = groups.get(keys[(offset + step) % keys.length])!;

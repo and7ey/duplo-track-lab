@@ -173,6 +173,7 @@ export default function App() {
       (max, record) => Math.max(max, record.layout.total),
       0,
     ),
+    previousSwitchCount: history[0]?.layout.counts.switch,
     generalOnly: only,
     lang: language,
   });
