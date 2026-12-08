@@ -364,7 +364,12 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       v2Solutions.push(solution);
     }
   }
-  if (inv.crossing >= 1 && inv.curve >= 24 && inv.straight >= 2) {
+  if (
+    options.seed !== undefined &&
+    inv.crossing >= 1 &&
+    inv.curve >= 24 &&
+    inv.straight >= 2
+  ) {
     const crossing = solveCrossingFigureEight();
     if (
       crossing &&
@@ -1036,7 +1041,12 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
         solutions.push(solution);
       }
     }
-    if (inv.crossing >= 1 && inv.curve >= 24 && inv.straight >= 2) {
+    if (
+    options.seed !== undefined &&
+    inv.crossing >= 1 &&
+    inv.curve >= 24 &&
+    inv.straight >= 2
+  ) {
       const crossing = solveCrossingFigureEight();
       if (
         crossing &&
