@@ -70,6 +70,8 @@ export interface GenerateOptions {
   usePortSolver?: boolean;
   /** Бюджет общего matching-поиска, мс. */
   matchingTimeBudgetMs?: number;
+  /** Бюджет свободного роста random-движка, мс. */
+  randomTimeBudgetMs?: number;
   /** Колбэк реального прогресса: снимки собираемой сети. */
   onProgress?: SearchProgressHandler;
   /** Только общий поиск по портам, без шаблонных семейств. */
@@ -372,7 +374,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     const solutions = solveRandomGraph(
       inv,
       options.seed ?? baseSeed,
-      6200,
+      options.randomTimeBudgetMs ?? 6200,
     );
     for (const solution of solutions) {
       remember({

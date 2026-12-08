@@ -568,8 +568,8 @@ export function solveRandomGraph(
     );
     const solution =
       attempt % 2 === 1
-        ? build(inv, attemptSeed, slice)
-        : buildDense(inv, attemptSeed, slice);
+        ? buildDense(inv, attemptSeed, slice)
+        : build(inv, attemptSeed, slice);
     if (!solution) continue;
     if (seen.has(solution.fingerprint)) continue;
     seen.add(solution.fingerprint);

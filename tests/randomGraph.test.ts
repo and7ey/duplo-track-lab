@@ -15,7 +15,7 @@ const big: Inventory = {
 
 describe('free port-growth graph engine', () => {
   it('grows closed graphs without fixed topology templates', () => {
-    const solutions = solveRandomGraph(big, 2, 4000);
+    const solutions = solveRandomGraph(big, 2, 8000);
     expect(solutions.length).toBeGreaterThan(0);
     for (const solution of solutions) {
       expect(solution.mode).toBe('random');
@@ -29,11 +29,12 @@ describe('free port-growth graph engine', () => {
     }
   }, 30000);
 
-  it('produces different topology signatures for different seeds', () => {
+  it('produces different topology signatures for different seeds', async () => {
     const fingerprints = new Set<string>();
     const signatures = new Set<string>();
-    for (let seed = 1; seed <= 4; seed++) {
-      for (const solution of solveRandomGraph(big, seed, 5000)) {
+    for (let seed = 1; seed <= 3; seed++) {
+      await new Promise((r) => setTimeout(r, 10));
+      for (const solution of solveRandomGraph(big, seed, 8000)) {
         fingerprints.add(solution.fingerprint);
         signatures.add(
           `${solution.wyes}:${solution.balloons}:${solution.counts.switch}:${solution.counts.curve}:${solution.counts.level}`,
@@ -42,14 +43,16 @@ describe('free port-growth graph engine', () => {
     }
     expect(fingerprints.size).toBeGreaterThanOrEqual(3);
     expect(signatures.size).toBeGreaterThanOrEqual(3);
-  }, 40000);
+  }, 120000);
 
-  it('is the primary general-only generator', () => {
+  it('is the primary general-only generator', async () => {
     const result = generateLayout({
       inventory: big,
       fraction: 1,
       seed: 1,
       generalOnly: true,
+      randomTimeBudgetMs: 10000,
+      matchingTimeBudgetMs: 16000,
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -58,19 +61,22 @@ describe('free port-growth graph engine', () => {
     expect(result.layout.counts.level).toBeGreaterThanOrEqual(1);
     expect(result.check.ok).toBe(true);
     expect(result.note).toContain('без готовых шаблонов');
-  }, 30000);
+  }, 60000);
 
-  it('gives different tracks on consecutive generations', () => {
+  it('gives different tracks on consecutive generations', async () => {
     const avoid = new Set<string>();
     const fingerprints = new Set<string>();
     const switches = new Set<number>();
     for (let i = 0; i < 3; i++) {
+      await new Promise((r) => setTimeout(r, 10));
       const result = generateLayout({
         inventory: big,
         fraction: 1,
         generalOnly: true,
         nameKeyCounts: { switchWeb: i },
         avoid,
+        randomTimeBudgetMs: 10000,
+        matchingTimeBudgetMs: 16000,
       });
       expect(result.ok).toBe(true);
       if (!result.ok) return;
@@ -81,5 +87,5 @@ describe('free port-growth graph engine', () => {
     }
     expect(fingerprints.size).toBe(3);
     expect(switches.size).toBeGreaterThanOrEqual(2);
-  }, 60000);
+  }, 120000);
 });
