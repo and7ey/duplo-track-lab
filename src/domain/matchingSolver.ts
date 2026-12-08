@@ -519,8 +519,10 @@ function solveSwitchNetwork(
       const attach = open[Math.floor(rng() * open.length)];
       // Каждый второй раз ставим стрелку встык, чтобы получать цепочки
       // «стрелка сразу за стрелкой», а не только длинные дуги.
+      const direct =
+        attempt === 0 ? rng() < 0.5 : attempt % 2 === 0;
       const n =
-        i === 1 && attempt % 2 === 0 ? 0 : Math.floor(rng() * 4);
+        i === 1 && direct ? 0 : Math.floor(rng() * 4);
       const path: Step[] = [];
       let pose = b.portPose(attach);
       for (let k = 0; k < n; k++) {

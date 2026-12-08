@@ -313,65 +313,59 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
   let bestScore = Infinity;
   let tries = 0;
 
-  // Гарантированный запас: две стрелки встык замыкаются почти всегда.
-  const fallback = solveMatching(
-    { ...inv, switch: 2 },
-    1,
-    2500,
-    false,
-  );
-  if (fallback) {
-    const check = checkLayout(fallback.pieces, fallback.joints, {
-      piece: 0,
-      entry: fallback.startEntry,
-    });
-    if (check.ok) {
-      best = fallback;
-      bestCheck = check;
-      bestScore = Math.abs(fallback.total - target) * 6;
-      if (fallback.total < target) {
-        bestScore += (target - fallback.total) * 1.5;
-      }
-      bestScore -= fallback.counts.switch * 10;
-    }
-  }
-
-  for (let seed = 0; seed <= 2; seed++) {
-    if (Date.now() > deadline) break;
-    tries++;
-    const budget = Math.min(
-      2200,
-      Math.max(900, deadline - Date.now()),
-    );
-    const solution = solveMatching(
-      inv,
-      seed === 0 ? 1 : (options.seed ?? 1) + seed * 7919,
-      budget,
-      false,
-    );
-    if (!solution) continue;
+  const remember = (solution: MatchingSolution) => {
     const check = checkLayout(solution.pieces, solution.joints, {
       piece: 0,
       entry: solution.startEntry,
     });
-    if (!check.ok) continue;
+    if (!check.ok) return;
+    const fingerprint = layoutFingerprint(solution.pieces);
     let score = Math.abs(solution.total - target) * 6;
     if (solution.total < target) {
       score += (target - solution.total) * 1.5;
     }
     score -= solution.counts.switch * 10;
-    if (avoid.has(layoutFingerprint(solution.pieces))) score += 30;
+    // История важнее близости к цели: иначе режим повторяет один и тот же
+    // вариант, хотя поиск умеет собирать разные сети.
+    if (avoid.has(fingerprint)) score += 120;
     if (score < bestScore) {
       bestScore = score;
       best = solution;
       bestCheck = check;
-      // В режиме «только поиск» важнее быстро показать валидную сеть,
-      // чем перебирать все seed'ы.
-      break;
     }
+  };
+
+  // Эти seed'ы дают разные геометрии switch-matching: встык, с прямой
+  // вставкой, с разным числом кривых. Просто перебирать подряд не хватает —
+  // первые seed'ы часто сходятся к одной и той же сети.
+  const seeds = [1, 2, 12, 14, 18, 19];
+  for (let i = 0; i < seeds.length; i++) {
+    if (Date.now() > deadline) break;
+    tries++;
+    const budget = Math.min(
+      1500,
+      Math.max(500, deadline - Date.now()),
+    );
+    const matchSeed =
+      seeds[(i + (options.seed ?? 0)) % seeds.length];
+    const solution = solveMatching(inv, matchSeed, budget, false);
+    if (solution) remember(solution);
   }
 
-  if (!best || !bestCheck) {
+  // Гарантированный запас: две стрелки встык замыкаются почти всегда.
+  if (!best) {
+    const fallback = solveMatching(
+      { ...inv, switch: 2 },
+      1,
+      1500,
+      false,
+    );
+    if (fallback) remember(fallback);
+  }
+
+  const chosen = best as MatchingSolution | null;
+  const chosenCheck = bestCheck as LayoutCheck | null;
+  if (!chosen || !chosenCheck) {
     return {
       ok: false,
       reason: t(lang, 'gen.error.general.title'),
@@ -380,33 +374,33 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     };
   }
 
-  const counts = best.counts;
-  const fingerprint = layoutFingerprint(best.pieces);
-  const bbox = layoutBBox(best.pieces);
+  const counts = chosen.counts;
+  const fingerprint = layoutFingerprint(chosen.pieces);
+  const bbox = layoutBBox(chosen.pieces);
   const nameKey =
     counts.crossing > 0
-      ? nameKeyForLayout(best.pieces, bbox, 1)
+      ? nameKeyForLayout(chosen.pieces, bbox, 1)
       : 'switchWeb';
   const layout: LayoutModel = {
-    pieces: best.pieces,
-    joints: best.joints,
+    pieces: chosen.pieces,
+    joints: chosen.joints,
     counts,
-    total: best.total,
+    total: chosen.total,
     bbox,
     fingerprint,
     name: layoutName(lang, nameKey, ''),
     nameKey,
-    overpasses: countBridgeOverpasses(best.pieces, best.joints),
+    overpasses: countBridgeOverpasses(chosen.pieces, chosen.joints),
     source: 'solver',
     solverKind: 'port',
     matching: true,
-    lapsToCover: bestCheck.lapsToCover,
-    startEntry: best.startEntry,
+    lapsToCover: chosenCheck.lapsToCover,
+    startEntry: chosen.startEntry,
   };
   return {
     ok: true,
     layout,
-    check: bestCheck,
+    check: chosenCheck,
     target,
     tries,
     usedSwitches: counts.switch > 0,

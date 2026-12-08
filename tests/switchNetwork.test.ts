@@ -14,24 +14,26 @@ const inv: Inventory = {
 };
 
 describe('switch-only matching', () => {
-  it('builds a network with two switches joined directly', () => {
-    const solution = solveMatching(inv, 1, 6000);
-    expect(solution).not.toBeNull();
-    if (!solution) return;
-    expect(solution.counts.switch).toBe(2);
-    expect(solution.startEntry).toBe('stem');
-    expect(
-      checkLayout(solution.pieces, solution.joints, {
-        piece: 0,
-        entry: 'stem',
-      }).ok,
-    ).toBe(true);
-    const direct = solution.joints.some(
-      (joint) =>
-        solution.pieces[joint.a.piece].kind === 'switch' &&
-        solution.pieces[joint.b.piece].kind === 'switch',
-    );
-    expect(direct).toBe(true);
+  it('can join two switches directly', () => {
+    let found = false;
+    for (let seed = 1; seed <= 8 && !found; seed++) {
+      const solution = solveMatching(inv, seed, 3000);
+      if (!solution) continue;
+      if (
+        !checkLayout(solution.pieces, solution.joints, {
+          piece: 0,
+          entry: solution.startEntry,
+        }).ok
+      ) {
+        continue;
+      }
+      found = solution.joints.some(
+        (joint) =>
+          solution.pieces[joint.a.piece].kind === 'switch' &&
+          solution.pieces[joint.b.piece].kind === 'switch',
+      );
+    }
+    expect(found).toBe(true);
   }, 20000);
 
   it('appears in the generator rotation as a switch web', () => {
@@ -82,6 +84,25 @@ describe('general-only mode', () => {
     expect(result.layout.source).toBe('solver');
     expect(result.check.ok).toBe(true);
     expect(result.note).toContain('поиском');
+  }, 30000);
+
+  it('varies the search-built network across generations', () => {
+    const avoid = new Set<string>();
+    const fingerprints = new Set<string>();
+    for (let seed = 1; seed <= 4; seed++) {
+      const result = generateLayout({
+        inventory: inv,
+        fraction: 1,
+        seed,
+        generalOnly: true,
+        avoid,
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      fingerprints.add(result.layout.fingerprint);
+      avoid.add(result.layout.fingerprint);
+    }
+    expect(fingerprints.size).toBeGreaterThan(1);
   }, 30000);
 
   it('asks for switches when they are missing', () => {
