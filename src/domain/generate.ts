@@ -16,10 +16,11 @@ import {
   type LayoutCheck,
 } from './verify';
 import { countPieces } from './builder';
-import { solveNetwork, type NetworkSolution } from './networkSolver';
+import { solveNetwork } from './networkSolver';
 import { solvePortGraph } from './portSolver';
 import { solveMatching, type MatchingSolution } from './matchingSolver';
 import { solveTheta } from './thetaSolver';
+import { solveGraphRewrite } from './graphRewrite';
 import type {
   SearchFamily,
   SearchPhase,
@@ -219,7 +220,7 @@ interface Candidate {
   flexMm?: number;
   bridgeSpan?: number;
   solver?: boolean;
-  solverKind?: 'port' | 'rewrite' | 'theta';
+  solverKind?: 'port' | 'rewrite' | 'theta' | 'graph';
   matching?: boolean;
 }
 
@@ -332,7 +333,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     fingerprint: string;
     nameKey: LayoutNameKey;
     startEntry: 'a' | 'stem';
-    solverKind: 'port' | 'rewrite';
+    solverKind: 'port' | 'rewrite' | 'graph';
     matching: boolean;
   }
 
@@ -355,42 +356,44 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     }
   };
 
-  const runRewrite = (budgetMs: number, count: number) => {
+  let graphFound = false;
+  const runGraph = (count: number) => {
     for (let i = 0; i < count; i++) {
       if (Date.now() > deadline) break;
       tries++;
-      const solution: NetworkSolution | null = solveNetwork({
-        inventory: inv,
-        target,
-        seed: (options.seed ?? baseSeed) + i * 7919,
-        attempts: 24,
-        timeBudgetMs: budgetMs,
-        // Двенадцатигранник даёт много длинных сторон под разъезды,
-        // поэтому ветвлений больше, чем у треугольника.
-        sides: 12,
-      });
-      if (!solution || !solution.check.ok) continue;
-      remember({
-        pieces: solution.pieces,
-        joints: solution.joints,
-        counts: solution.counts,
-        total: solution.total,
-        check: solution.check,
-        fingerprint: solution.fingerprint,
-        nameKey: solution.nameKey,
-        startEntry: 'a',
-        solverKind: 'rewrite',
-        matching: false,
-      });
+      const solutions = solveGraphRewrite(
+        inv,
+        (options.seed ?? baseSeed) + i * 7919,
+        1200,
+      );
+      for (const solution of solutions) {
+        remember({
+          pieces: solution.pieces,
+          joints: solution.joints,
+          counts: solution.counts,
+          total: solution.total,
+          check: solution.check,
+          fingerprint: solution.fingerprint,
+          nameKey: 'switchWeb',
+          startEntry: 'a',
+          solverKind: 'graph',
+          matching: false,
+        });
+      }
+      if (solutions.length) {
+        graphFound = true;
+        break;
+      }
     }
   };
 
-  if (heavy) {
-    runRewrite(2200, 3);
+  if (inv.switch >= 4) {
+    runGraph(4);
   }
 
-  // Open-port matching: разные seed'ы дают разные геометрии.
+  // Если graph-rewrite уже собрал сеть, matching не нужен.
   const seeds = [7, 8, 3, 6, 1, 2, 10, 15];
+  if (!graphFound) {
   for (let i = 0; i < seeds.length; i++) {
     if (Date.now() > deadline) break;
     tries++;
@@ -433,6 +436,8 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       solverKind: 'port',
       matching: true,
     });
+  }
+
   }
 
   // Гарантированный запас: две стрелки встык замыкаются почти всегда.
@@ -503,7 +508,10 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     repeatKind: options.seen?.has(chosen.fingerprint)
       ? 'history'
       : undefined,
-    note: t(lang, 'gen.note.generalOnly'),
+    note:
+      chosen.solverKind === 'graph'
+        ? t(lang, 'gen.note.graph')
+        : t(lang, 'gen.note.generalOnly'),
   };
 }
 

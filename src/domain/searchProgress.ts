@@ -16,6 +16,7 @@ export type SearchFamily =
   | 'port'
   | 'rewrite'
   | 'theta'
+  | 'graph'
   | 'template';
 
 export interface SearchPoint {

@@ -221,6 +221,8 @@ const ru: Dict = {
     'Добавь стрелки и кривые или выключи режим «только произвольная сеть».',
   'gen.note.generalOnly':
     'Сеть собрана общим поиском по портам, без шаблонных семейств.',
+  'gen.note.graph':
+    'Сеть собрана инкрементальной вставкой разъездов в замкнутую базу: много развилок, а не готовый шаблон.',
   'gen.error.generic.title': 'Не получилось собрать трек.',
   'gen.error.generic.advice':
     'Попробуй изменить количество деталей или нажать «Собрать другой трек».',
@@ -494,6 +496,8 @@ const en: Dict = {
     'Add switches and curves, or turn off “search-built network only”.',
   'gen.note.generalOnly':
     'This network was built by the open-port search, with no template families.',
+  'gen.note.graph':
+    'This network was built by incrementally inserting passing loops into a closed base, not from a ready template.',
   'gen.error.generic.title': 'Could not build the track.',
   'gen.error.generic.advice':
     'Try changing the number of pieces or press “Build another track”.',
