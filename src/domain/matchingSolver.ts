@@ -315,6 +315,7 @@ function solveCrossingMatching(
   timeBudgetMs = 15000,
   debug = false,
   onStep?: MatchingStepHandler,
+  maxOpenPorts = 8,
 ): MatchingSolution | null {
   if (inv.crossing < 1 || inv.switch < 2) return null;
   let state = seed >>> 0;
@@ -327,14 +328,13 @@ function solveCrossingMatching(
   // Масштабы: от 1 пересечения + 2 стрелок до доступного максимума.
   // Больше 8 открытых портов не берём: на телефоне A* по 10–12 портам
   // может думать десятки секунд, а 4 стрелки уже дают полноценную сеть.
-  const MAX_OPEN_PORTS = 8;
   const scales: { crossings: number; switches: number }[] = [];
   const maxCross = Math.min(3, inv.crossing);
   const maxSwitch = Math.min(8, inv.switch - (inv.switch % 2));
   for (let c = 1; c <= maxCross; c++) {
     for (let s = 2; s <= maxSwitch; s += 2) {
       const openPorts = 4 + 2 * (c - 1) + s;
-      if (openPorts > MAX_OPEN_PORTS) continue;
+      if (openPorts > maxOpenPorts) continue;
       scales.push({ crossings: c, switches: s });
     }
   }
@@ -477,6 +477,7 @@ function solveSwitchNetwork(
   seed: number,
   timeBudgetMs: number,
   onStep?: MatchingStepHandler,
+  maxOpenPorts = 8,
 ): MatchingSolution | null {
   if (inv.switch < 2) return null;
   let state = seed >>> 0;
@@ -487,8 +488,10 @@ function solveSwitchNetwork(
   const deadline = Date.now() + timeBudgetMs;
   // Открытых портов у сети из s стрелок: 3 + (s-1) = s+2.
   // Держим тот же потолок 8, что и для crossing-matching.
-  const scales = [2, 4, 6].filter(
-    (s) => s <= inv.switch && s + 2 <= 8,
+  const scales = [10, 8, 6, 4, 2].filter(
+    (s) =>
+      s <= inv.switch &&
+      s + 2 <= maxOpenPorts,
   );
   if (!scales.length) return null;
   const slice = Math.max(
@@ -604,6 +607,7 @@ export function solveMatching(
   timeBudgetMs = 15000,
   debug = false,
   onStep?: MatchingStepHandler,
+  maxOpenPorts = 8,
 ): MatchingSolution | null {
   if (inv.switch < 2) return null;
   if (inv.crossing > 0) {
@@ -613,6 +617,7 @@ export function solveMatching(
       Math.max(1200, Math.floor(timeBudgetMs * 0.7)),
       debug,
       onStep,
+      maxOpenPorts,
     );
   }
   return solveSwitchNetwork(
@@ -620,5 +625,6 @@ export function solveMatching(
     seed ^ 0x9e3779b9,
     Math.max(1200, timeBudgetMs),
     onStep,
+    maxOpenPorts,
   );
 }

@@ -16,7 +16,7 @@ import {
   type LayoutCheck,
 } from './verify';
 import { countPieces } from './builder';
-import { solveNetwork, type NetworkSolution } from './networkSolver';
+import { solveNetwork } from './networkSolver';
 import { solvePortGraph } from './portSolver';
 import { solveMatching, type MatchingSolution } from './matchingSolver';
 import { solveTheta } from './thetaSolver';
@@ -321,7 +321,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     inventoryTotal(inv) >= 100;
   const deadline =
     Date.now() +
-    Math.max(3000, options.matchingTimeBudgetMs ?? (heavy ? 10000 : 4500));
+    Math.max(3000, options.matchingTimeBudgetMs ?? (heavy ? 9000 : 6000));
 
   interface GeneralPick {
     pieces: MatchingSolution['pieces'];
@@ -355,51 +355,24 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     }
   };
 
-  const runRewrite = (budgetMs: number, count: number) => {
-    for (let i = 0; i < count; i++) {
-      if (Date.now() > deadline) break;
-      tries++;
-      const solution: NetworkSolution | null = solveNetwork({
-        inventory: inv,
-        target,
-        seed: baseSeed + i,
-        attempts: 20,
-        timeBudgetMs: budgetMs,
-        // Форму чередуем по истории: иначе rewrite-поиск повторяет
-        // один и тот же многоугольник.
-        sides: [3, 4, 6, 12][historyCount % 4],
-      });
-      if (!solution || !solution.check.ok) continue;
-      remember({
-        pieces: solution.pieces,
-        joints: solution.joints,
-        counts: solution.counts,
-        total: solution.total,
-        check: solution.check,
-        fingerprint: solution.fingerprint,
-        nameKey: solution.nameKey,
-        startEntry: 'a',
-        solverKind: 'rewrite',
-        matching: false,
-      });
-    }
-  };
-
-  if (heavy) {
-    runRewrite(2000, 4);
-  }
-
   // Open-port matching: разные seed'ы дают разные геометрии.
-  const seeds = [1, 2, 12, 14, 18, 19];
+  const seeds = [7, 8, 3, 6, 1, 2, 10, 15];
   for (let i = 0; i < seeds.length; i++) {
     if (Date.now() > deadline) break;
     tries++;
     const budget = Math.min(
-      1500,
-      Math.max(500, deadline - Date.now()),
+      2500,
+      Math.max(700, deadline - Date.now()),
     );
     const matchSeed = seeds[(i + baseSeed) % seeds.length];
-    const solution = solveMatching(inv, matchSeed, budget, false);
+    const solution = solveMatching(
+      inv,
+      matchSeed,
+      budget,
+      false,
+      undefined,
+      10,
+    );
     if (!solution) continue;
     const check = checkLayout(solution.pieces, solution.joints, {
       piece: 0,
@@ -426,10 +399,6 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       solverKind: 'port',
       matching: true,
     });
-  }
-
-  if (!heavy) {
-    runRewrite(900, 2);
   }
 
   // Гарантированный запас: две стрелки встык замыкаются почти всегда.
