@@ -28,6 +28,7 @@ import { solveRandomGraph } from './randomGraph';
 import { pickLoopNearTarget, loopItems } from './loopLibrary';
 import { pickGalleryLayout } from './gallery';
 import { solveV2Many } from '../engine/wye';
+import { solveNetworkDfs } from '../engine/networkDfs';
 import type {
   SearchFamily,
   SearchPhase,
@@ -303,6 +304,15 @@ function insertBridges(
  * и выбираем лучшую валидную сеть с учётом истории. Это ответ на запрос
  * «полностью произвольные треки».
  */
+interface V2Like {
+  pieces: MatchingSolution['pieces'];
+  joints: MatchingSolution['joints'];
+  counts: Counts;
+  total: number;
+  fingerprint: string;
+  check: LayoutCheck;
+}
+
 function generateGeneralOnly(options: GenerateOptions): GenerateResult {
   const inv = options.inventory;
   const lang = options.lang ?? 'ru';
@@ -325,11 +335,30 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
   // Seed привязан к числу треков в истории: каждая следующая генерация
   // начинает с другого места, поэтому формы чередуются, а не повторяются.
   const baseSeed = options.seed ?? historyCount + 1;
-  const v2Solutions = solveV2Many(
-    inv,
-    baseSeed,
-    Math.min(2600, options.matchingTimeBudgetMs ?? 2600),
-  );
+  const dfsSolutions = solveNetworkDfs(inv, {
+    maxPieces: 100,
+    maxNodes: 50000,
+    maxResults: 4,
+    timeMs: Math.min(2200, options.matchingTimeBudgetMs ?? 2200),
+    seed: baseSeed,
+  });
+  const v2Solutions: V2Like[] = dfsSolutions.slice();
+  if (
+    !v2Solutions.length ||
+    Math.max(...v2Solutions.map((x) => x.counts.switch)) < 12
+  ) {
+    const extra = solveV2Many(
+      inv,
+      baseSeed,
+      Math.min(2600, options.matchingTimeBudgetMs ?? 2600),
+    );
+    const have = new Set(v2Solutions.map((x) => x.fingerprint));
+    for (const solution of extra) {
+      if (have.has(solution.fingerprint)) continue;
+      have.add(solution.fingerprint);
+      v2Solutions.push(solution);
+    }
+  }
   if (v2Solutions.length) {
     // Чередуем размер сети v2, а не всегда берём максимум.
     const groups = new Map<number, typeof v2Solutions>();
@@ -956,11 +985,31 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   // Для больших наборов новый точный движок v2 становится основным
   // и в обычном режиме; шаблоны остаются fallback'ом.
   if (inventoryTotal(inv) >= 150 && inv.switch >= 12) {
-    const solutions = solveV2Many(
-      inv,
-      options.seed ?? (Date.now() & 0x7fffffff),
-      Math.min(2600, options.matchingTimeBudgetMs ?? 2600),
-    );
+    const seed = options.seed ?? (Date.now() & 0x7fffffff);
+    const dfsSolutions = solveNetworkDfs(inv, {
+      maxPieces: 100,
+      maxNodes: 50000,
+      maxResults: 4,
+      timeMs: Math.min(2200, options.matchingTimeBudgetMs ?? 2200),
+      seed,
+    });
+    const solutions: V2Like[] = dfsSolutions.slice();
+    if (
+      !solutions.length ||
+      Math.max(...solutions.map((x) => x.counts.switch)) < 12
+    ) {
+      const extra = solveV2Many(
+        inv,
+        seed,
+        Math.min(2600, options.matchingTimeBudgetMs ?? 2600),
+      );
+      const have = new Set(solutions.map((x) => x.fingerprint));
+      for (const solution of extra) {
+        if (have.has(solution.fingerprint)) continue;
+        have.add(solution.fingerprint);
+        solutions.push(solution);
+      }
+    }
     if (solutions.length) {
       const chosen = solutions.reduce((a, b) =>
         b.total > a.total ? b : a,
