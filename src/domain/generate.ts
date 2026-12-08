@@ -400,7 +400,8 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     }
   }
   const dfsSolutions =
-    inv.switch >= 12 && inv.curve >= 30
+    (inv.switch >= 12 && inv.curve >= 30) ||
+    (inv.crossing >= 1 && inv.switch >= 3 && inv.curve >= 20)
       ? solveNetworkDfs(inv, {
           maxPieces: 100,
           maxNodes: 50000,

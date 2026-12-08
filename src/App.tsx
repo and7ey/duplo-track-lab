@@ -78,6 +78,19 @@ function searchStatusText(lang: Lang, progress: SearchProgress): string {
   })} · ${countUnit(lang, progress.total, 'piece')}`;
 }
 
+function readForceFlags() {
+  if (typeof window === 'undefined') {
+    return { crossing: false, bridge: false, reverse: false, synth: false };
+  }
+  const params = new URLSearchParams(window.location.search);
+  return {
+    crossing: params.has('crossing'),
+    bridge: params.has('bridge'),
+    reverse: params.has('reverse'),
+    synth: params.has('synth'),
+  };
+}
+
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadState(DEFAULT_INVENTORY));
   const [busy, setBusy] = useState(false);
@@ -103,6 +116,7 @@ export default function App() {
   const initialised = useRef(false);
   const busyRef = useRef(false);
   const lang = state.lang;
+  const forceOnceRef = useRef(readForceFlags());
 
   const current = useMemo(
     () => state.history.find((r) => r.id === state.currentId) ?? null,
@@ -175,20 +189,32 @@ export default function App() {
     ),
     previousSwitchCount: history[0]?.layout.counts.switch,
     generalOnly: only,
-    forceCrossing:
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).has('crossing'),
-    forceBridge:
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).has('bridge'),
-    reverseJunctions:
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).has('reverse'),
-    reverseSynthesis:
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).has('synth'),
+    forceCrossing: forceOnceRef.current.crossing,
+    forceBridge: forceOnceRef.current.bridge,
+    reverseJunctions: forceOnceRef.current.reverse,
+    reverseSynthesis: forceOnceRef.current.synth,
     lang: language,
   });
+
+  const clearForceFlags = () => {
+    forceOnceRef.current = {
+      crossing: false,
+      bridge: false,
+      reverse: false,
+      synth: false,
+    };
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    for (const key of ['crossing', 'bridge', 'reverse', 'synth']) {
+      url.searchParams.delete(key);
+    }
+    const query = url.searchParams.toString();
+    window.history.replaceState(
+      {},
+      '',
+      `${url.pathname}${query ? `?${query}` : ''}${url.hash}`,
+    );
+  };
 
   const applyResult = (
     result: GenerateResult,
@@ -215,6 +241,7 @@ export default function App() {
     setPlaying(false);
     setSelected(null);
     setSearchProgress(null);
+    clearForceFlags();
     return { history };
   };
 
@@ -340,7 +367,12 @@ export default function App() {
       }));
       runGenerate({ ...preset.inventory }, 1);
     } else if (!current) {
-      runGenerate();
+      const forced = forceOnceRef.current;
+      // Если в URL просят конкретный тип трека, не тратим этот запрос
+      // на стартовую генерацию с инвентарём по умолчанию.
+      if (!forced.crossing && !forced.bridge && !forced.reverse && !forced.synth) {
+        runGenerate();
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
