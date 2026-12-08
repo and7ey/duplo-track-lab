@@ -16,7 +16,7 @@ import {
   type LayoutCheck,
 } from './verify';
 import { countPieces } from './builder';
-import { solveNetwork } from './networkSolver';
+import { solveNetwork, type NetworkSolution } from './networkSolver';
 import { solvePortGraph } from './portSolver';
 import { solveMatching, type MatchingSolution } from './matchingSolver';
 import { solveTheta } from './thetaSolver';
@@ -286,9 +286,10 @@ function insertBridges(
 }
 
 /**
- * Режим «только поиск»: не используем тета/dogbone/мосты/многоугольники,
- * а запускаем общий matching по открытым портам несколько раз и выбираем
- * лучшую валидную сеть. Это ответ на запрос «полностью произвольные треки».
+ * Режим «только поиск»: не используем готовые семейства, а запускаем
+ * несколько стохастических стратегий — open-port matching и rewrite-сеть —
+ * и выбираем лучшую валидную сеть с учётом истории. Это ответ на запрос
+ * «полностью произвольные треки».
  */
 function generateGeneralOnly(options: GenerateOptions): GenerateResult {
   const inv = options.inventory;
@@ -307,37 +308,41 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
   }
   const avoid = options.avoid ?? new Set<string>();
   const deadline =
-    Date.now() + Math.max(3000, options.matchingTimeBudgetMs ?? 4000);
-  let best: MatchingSolution | null = null;
-  let bestCheck: LayoutCheck | null = null;
+    Date.now() + Math.max(3000, options.matchingTimeBudgetMs ?? 4500);
+
+  interface GeneralPick {
+    pieces: MatchingSolution['pieces'];
+    joints: MatchingSolution['joints'];
+    counts: Counts;
+    total: number;
+    check: LayoutCheck;
+    fingerprint: string;
+    nameKey: LayoutNameKey;
+    startEntry: 'a' | 'stem';
+    solverKind: 'port' | 'rewrite';
+    matching: boolean;
+  }
+
+  let best: GeneralPick | null = null;
   let bestScore = Infinity;
   let tries = 0;
 
-  const remember = (solution: MatchingSolution) => {
-    const check = checkLayout(solution.pieces, solution.joints, {
-      piece: 0,
-      entry: solution.startEntry,
-    });
-    if (!check.ok) return;
-    const fingerprint = layoutFingerprint(solution.pieces);
-    let score = Math.abs(solution.total - target) * 6;
-    if (solution.total < target) {
-      score += (target - solution.total) * 1.5;
+  const remember = (pick: GeneralPick) => {
+    let score = Math.abs(pick.total - target) * 6;
+    if (pick.total < target) {
+      score += (target - pick.total) * 1.5;
     }
-    score -= solution.counts.switch * 10;
+    score -= pick.counts.switch * 10;
     // История важнее близости к цели: иначе режим повторяет один и тот же
     // вариант, хотя поиск умеет собирать разные сети.
-    if (avoid.has(fingerprint)) score += 120;
+    if (avoid.has(pick.fingerprint)) score += 120;
     if (score < bestScore) {
       bestScore = score;
-      best = solution;
-      bestCheck = check;
+      best = pick;
     }
   };
 
-  // Эти seed'ы дают разные геометрии switch-matching: встык, с прямой
-  // вставкой, с разным числом кривых. Просто перебирать подряд не хватает —
-  // первые seed'ы часто сходятся к одной и той же сети.
+  // Open-port matching: разные seed'ы дают разные геометрии.
   const seeds = [1, 2, 12, 14, 18, 19];
   for (let i = 0; i < seeds.length; i++) {
     if (Date.now() > deadline) break;
@@ -349,7 +354,60 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     const matchSeed =
       seeds[(i + (options.seed ?? 0)) % seeds.length];
     const solution = solveMatching(inv, matchSeed, budget, false);
-    if (solution) remember(solution);
+    if (!solution) continue;
+    const check = checkLayout(solution.pieces, solution.joints, {
+      piece: 0,
+      entry: solution.startEntry,
+    });
+    if (!check.ok) continue;
+    const fingerprint = layoutFingerprint(solution.pieces);
+    remember({
+      pieces: solution.pieces,
+      joints: solution.joints,
+      counts: solution.counts,
+      total: solution.total,
+      check,
+      fingerprint,
+      nameKey:
+        solution.counts.crossing > 0
+          ? nameKeyForLayout(
+              solution.pieces,
+              layoutBBox(solution.pieces),
+              1,
+            )
+          : 'switchWeb',
+      startEntry: solution.startEntry,
+      solverKind: 'port',
+      matching: true,
+    });
+  }
+
+  // Rewrite-сеть: стохастический многоугольник с разъездами, мостами и
+  // переездами. Это позволяет использовать большие наборы и не застревать
+  // на одной «стрелочной сети».
+  for (let i = 0; i < 4; i++) {
+    if (Date.now() > deadline) break;
+    tries++;
+    const solution: NetworkSolution | null = solveNetwork({
+      inventory: inv,
+      target,
+      seed: (options.seed ?? 1) + i * 104729,
+      attempts: 20,
+      timeBudgetMs: 800,
+    });
+    if (!solution || !solution.check.ok) continue;
+    remember({
+      pieces: solution.pieces,
+      joints: solution.joints,
+      counts: solution.counts,
+      total: solution.total,
+      check: solution.check,
+      fingerprint: solution.fingerprint,
+      nameKey: solution.nameKey,
+      startEntry: 'a',
+      solverKind: 'rewrite',
+      matching: false,
+    });
   }
 
   // Гарантированный запас: две стрелки встык замыкаются почти всегда.
@@ -360,12 +418,30 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       1500,
       false,
     );
-    if (fallback) remember(fallback);
+    if (fallback) {
+      const check = checkLayout(fallback.pieces, fallback.joints, {
+        piece: 0,
+        entry: fallback.startEntry,
+      });
+      if (check.ok) {
+        remember({
+          pieces: fallback.pieces,
+          joints: fallback.joints,
+          counts: fallback.counts,
+          total: fallback.total,
+          check,
+          fingerprint: layoutFingerprint(fallback.pieces),
+          nameKey: 'switchWeb',
+          startEntry: fallback.startEntry,
+          solverKind: 'port',
+          matching: true,
+        });
+      }
+    }
   }
 
-  const chosen = best as MatchingSolution | null;
-  const chosenCheck = bestCheck as LayoutCheck | null;
-  if (!chosen || !chosenCheck) {
+  const chosen = best as GeneralPick | null;
+  if (!chosen) {
     return {
       ok: false,
       reason: t(lang, 'gen.error.general.title'),
@@ -374,39 +450,34 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     };
   }
 
-  const counts = chosen.counts;
-  const fingerprint = layoutFingerprint(chosen.pieces);
   const bbox = layoutBBox(chosen.pieces);
-  const nameKey =
-    counts.crossing > 0
-      ? nameKeyForLayout(chosen.pieces, bbox, 1)
-      : 'switchWeb';
   const layout: LayoutModel = {
     pieces: chosen.pieces,
     joints: chosen.joints,
-    counts,
+    counts: chosen.counts,
     total: chosen.total,
     bbox,
-    fingerprint,
-    name: layoutName(lang, nameKey, ''),
-    nameKey,
+    fingerprint: chosen.fingerprint,
+    name: layoutName(lang, chosen.nameKey, ''),
+    nameKey: chosen.nameKey,
     overpasses: countBridgeOverpasses(chosen.pieces, chosen.joints),
     source: 'solver',
-    solverKind: 'port',
-    matching: true,
-    lapsToCover: chosenCheck.lapsToCover,
+    solverKind: chosen.solverKind,
+    matching: chosen.matching,
+    lapsToCover: chosen.check.lapsToCover,
     startEntry: chosen.startEntry,
   };
   return {
     ok: true,
     layout,
-    check: chosenCheck,
+    check: chosen.check,
     target,
     tries,
-    usedSwitches: counts.switch > 0,
-    repeated: options.seen?.has(fingerprint) ?? false,
-    repeatKind:
-      options.seen?.has(fingerprint) ? 'history' : undefined,
+    usedSwitches: chosen.counts.switch > 0,
+    repeated: options.seen?.has(chosen.fingerprint) ?? false,
+    repeatKind: options.seen?.has(chosen.fingerprint)
+      ? 'history'
+      : undefined,
     note: t(lang, 'gen.note.generalOnly'),
   };
 }
