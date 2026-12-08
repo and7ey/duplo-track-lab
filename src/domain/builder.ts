@@ -82,6 +82,23 @@ export class LayoutBuilder {
   }
 
   /** Ставит деталь, пристёгивая её порт entry к открытому порту attach. */
+  addAt(kind: PartKind, x: number, y: number, heading: number): PieceModel {
+    const piece: PieceModel = {
+      id: this.pieces.length,
+      kind,
+      x,
+      y,
+      heading,
+      ports: {},
+      switchState: 0,
+    };
+    for (const p of PARTS[kind].ports) {
+      piece.ports[p.id] = worldPort(kind, { x, y, heading }, p.id);
+    }
+    this.pieces.push(piece);
+    return piece;
+  }
+
   add(kind: PartKind, attach: PortRef | null, entry: string): PieceModel {
     let x = 0;
     let y = 0;
@@ -93,25 +110,7 @@ export class LayoutBuilder {
       y = placed.y;
       heading = placed.heading;
     }
-
-    const piece: PieceModel = {
-      id: this.pieces.length,
-      kind,
-      x,
-      y,
-      heading,
-      ports: {},
-      switchState: 0,
-    };
-    for (const p of PARTS[kind].ports) {
-      piece.ports[p.id] = worldPort(
-        kind,
-        { x, y, heading },
-        p.id,
-      );
-    }
-    this.pieces.push(piece);
-
+    const piece = this.addAt(kind, x, y, heading);
     if (attach) {
       this.connect(attach, { piece: piece.id, port: entry });
     }

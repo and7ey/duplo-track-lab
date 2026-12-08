@@ -17,6 +17,7 @@ export type SearchFamily =
   | 'rewrite'
   | 'theta'
   | 'graph'
+  | 'wye'
   | 'template';
 
 export interface SearchPoint {

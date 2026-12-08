@@ -38,6 +38,7 @@ flowchart LR
 | `src/domain/matchingSolver.ts` | Perfect matching открытых портов с A*; режимы «пересечение + стрелки» и «только стрелки» |
 | `src/domain/thetaSolver.ts` | «Тета»: два круга на общем прямом участке между двумя стрелками |
 | `src/domain/graphRewrite.ts` | Графовый rewrite: замкнутая база с прямыми пробегами + инкрементальные разъезды |
+| `src/domain/wyeTree.ts` | Дерево трёхходовых развязок: 3 стрелки на узел, петли-листья, рёбра с переездами и мостом |
 | `src/domain/verify.ts` | Проверка портов, зазоров, сильная связность состояний, маршрут, fingerprint |
 | `src/domain/transform.ts` | Жёсткий поворот готового трека |
 | `src/domain/storage.ts` | Схема localStorage, санитайзинг, история, форматирование |

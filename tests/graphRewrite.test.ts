@@ -26,9 +26,9 @@ describe('incremental graph rewrite', () => {
     expect(solution.check.ok).toBe(true);
   });
 
-  it('is selected by general-only generation with 18 switches', () => {
+  it('is still used for inventories that cannot fit a wye tree', () => {
     const result = generateLayout({
-      inventory: big,
+      inventory: { ...big, switch: 10 },
       fraction: 1,
       seed: 1,
       generalOnly: true,
@@ -38,7 +38,7 @@ describe('incremental graph rewrite', () => {
     expect(result.layout.solverKind).toBe('graph');
     expect(result.layout.source).toBe('solver');
     expect(result.layout.nameKey).toBe('switchWeb');
-    expect(result.layout.counts.switch).toBeGreaterThanOrEqual(8);
+    expect(result.layout.counts.switch).toBeGreaterThanOrEqual(6);
     expect(result.layout.counts.level).toBeGreaterThanOrEqual(1);
     expect(result.layout.counts.bridge).toBeGreaterThanOrEqual(1);
     expect(result.layout.total).toBeGreaterThan(40);
@@ -50,7 +50,7 @@ describe('incremental graph rewrite', () => {
     const totals = new Set<number>();
     for (let seed = 1; seed <= 3; seed++) {
       const result = generateLayout({
-        inventory: big,
+        inventory: { ...big, switch: 10 },
         fraction: 1,
         seed,
         generalOnly: true,

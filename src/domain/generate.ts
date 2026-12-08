@@ -21,6 +21,7 @@ import { solvePortGraph } from './portSolver';
 import { solveMatching, type MatchingSolution } from './matchingSolver';
 import { solveTheta } from './thetaSolver';
 import { solveGraphRewrite } from './graphRewrite';
+import { solveWyeGraph } from './wyeTree';
 import type {
   SearchFamily,
   SearchPhase,
@@ -220,7 +221,7 @@ interface Candidate {
   flexMm?: number;
   bridgeSpan?: number;
   solver?: boolean;
-  solverKind?: 'port' | 'rewrite' | 'theta' | 'graph';
+  solverKind?: 'port' | 'rewrite' | 'theta' | 'graph' | 'wye';
   matching?: boolean;
 }
 
@@ -333,7 +334,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     fingerprint: string;
     nameKey: LayoutNameKey;
     startEntry: 'a' | 'stem';
-    solverKind: 'port' | 'rewrite' | 'graph';
+    solverKind: 'port' | 'rewrite' | 'graph' | 'wye';
     matching: boolean;
   }
 
@@ -355,6 +356,36 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       best = pick;
     }
   };
+
+  let wyeFound = false;
+  if (inv.switch >= 12 && inv.curve >= 30) {
+    for (let i = 0; i < 3; i++) {
+      if (Date.now() > deadline) break;
+      tries++;
+      const solutions = solveWyeGraph(
+        inv,
+        (options.seed ?? baseSeed) + i * 104729,
+        1500,
+      );
+      for (const solution of solutions) {
+        remember({
+          pieces: solution.pieces,
+          joints: solution.joints,
+          counts: solution.counts,
+          total: solution.total,
+          check: solution.check,
+          fingerprint: solution.fingerprint,
+          nameKey: 'switchWeb',
+          startEntry: 'stem',
+          solverKind: 'wye',
+          matching: false,
+        });
+      }
+      if (solutions.length) {
+        wyeFound = true;
+      }
+    }
+  }
 
   let graphFound = false;
   const runGraph = (count: number) => {
@@ -387,13 +418,13 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     }
   };
 
-  if (inv.switch >= 4) {
+  if (!wyeFound && inv.switch >= 4) {
     runGraph(4);
   }
 
-  // Если graph-rewrite уже собрал сеть, matching не нужен.
+  // Если wye-движок или graph-rewrite уже собрал сеть, matching не нужен.
   const seeds = [7, 8, 3, 6, 1, 2, 10, 15];
-  if (!graphFound) {
+  if (!wyeFound && !graphFound) {
   for (let i = 0; i < seeds.length; i++) {
     if (Date.now() > deadline) break;
     tries++;
@@ -509,9 +540,11 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       ? 'history'
       : undefined,
     note:
-      chosen.solverKind === 'graph'
-        ? t(lang, 'gen.note.graph')
-        : t(lang, 'gen.note.generalOnly'),
+      chosen.solverKind === 'wye'
+        ? t(lang, 'gen.note.wye')
+        : chosen.solverKind === 'graph'
+          ? t(lang, 'gen.note.graph')
+          : t(lang, 'gen.note.generalOnly'),
   };
 }
 
