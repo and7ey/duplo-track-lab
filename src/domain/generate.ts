@@ -372,7 +372,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     const solutions = solveRandomGraph(
       inv,
       options.seed ?? baseSeed,
-      4200,
+      6200,
     );
     for (const solution of solutions) {
       remember({
