@@ -83,6 +83,8 @@ export interface GenerateOptions {
   forceCrossing?: boolean;
   /** Принудительно выбрать точную 3D-сеть с мостом. */
   forceBridge?: boolean;
+  /** Включить полный обратный решатель по развязкам. */
+  reverseJunctions?: boolean;
   /** Колбэк реального прогресса: снимки собираемой сети. */
   onProgress?: SearchProgressHandler;
   /** Только общий поиск по портам, без шаблонных семейств. */
@@ -352,6 +354,9 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
           maxResults: 4,
           timeMs: Math.min(2200, options.matchingTimeBudgetMs ?? 2200),
           seed: baseSeed,
+          reverseJunctions: options.reverseJunctions,
+          reverseNodes: 1500,
+          reverseTimeMs: 15,
         })
       : [];
   const v2Solutions: V2Like[] = dfsSolutions.slice();
@@ -1151,6 +1156,9 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       maxResults: 4,
       timeMs: Math.min(2200, options.matchingTimeBudgetMs ?? 2200),
       seed,
+      reverseJunctions: options.reverseJunctions,
+      reverseNodes: 1500,
+      reverseTimeMs: 15,
     });
     const solutions: V2Like[] = dfsSolutions.slice();
     if (

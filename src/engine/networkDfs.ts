@@ -8,6 +8,7 @@ import { stepExact } from './pose';
 import { convert, placeWye, type WyeNode } from './wye';
 import { validateExactLayout } from './validate';
 import { approachKey, buildReachTable, buildResourceReachTable, pathCosts, type ReachCost } from './reachability';
+import { reverseClosureFeasible, type ReversePort } from './reverseJunctions';
 
 export interface NetworkDfsOptions {
   start?: 'wye' | 'crossing';
@@ -18,6 +19,12 @@ export interface NetworkDfsOptions {
   reverseHorizon?: number;
   /** Достраивать зазоры путями S/L/R (по умолчанию включено). */
   fillGaps?: boolean;
+  /** Полный обратный решатель по развязкам как точное отсечение. */
+  reverseJunctions?: boolean;
+  /** Лимит узлов обратного решателя на состояние. */
+  reverseNodes?: number;
+  /** Лимит времени обратного решателя на состояние, мс. */
+  reverseTimeMs?: number;
   maxPieces?: number;
   maxNodes?: number;
   maxResults?: number;
@@ -35,6 +42,10 @@ export interface NetworkDfsStats {
   growthPruned: number;
   /** Поиск завершился сам, а не по лимиту времени/узлов/результатов. */
   exhausted: boolean;
+  /** Проверки полным обратным решателем по развязкам. */
+  reverseExactChecks: number;
+  reverseExactPruned: number;
+  reverseExactUnknown: number;
 }
 
 export interface NetworkDfsSolution {
@@ -207,6 +218,9 @@ export function solveNetworkDfs(
     stats.growthChecks = 0;
     stats.growthPruned = 0;
     stats.exhausted = false;
+    stats.reverseExactChecks = 0;
+    stats.reverseExactPruned = 0;
+    stats.reverseExactUnknown = 0;
   }
   const horizon = options.reverseHorizon ?? 10;
   let resourceTable: ReturnType<typeof buildResourceReachTable> | null = null;
@@ -572,6 +586,49 @@ export function solveNetworkDfs(
       available.switch >= 3 &&
       available.straight + available.level >= 2 &&
       layout.pieces.length + 5 <= maxPieces;
+    if (
+      options.reverseJunctions &&
+      open.length > 0 &&
+      open.length <= 6 &&
+      Date.now() <= deadline
+    ) {
+      const reversePorts: ReversePort[] = open.map((p) => {
+        const wyeIndex = wyes.findIndex(
+          (w) =>
+            key(w.node.stems.b) === key(p) || key(w.node.stems.c) === key(p),
+        );
+        const wye = wyes[wyeIndex];
+        let role: 'b' | 'c' | undefined;
+        if (wye) {
+          role = key(wye.node.stems.b) === key(p) ? 'b' : 'c';
+        }
+        return {
+          pose: layout.port(p.piece, p.port),
+          ...(wyeIndex >= 0 ? { wye: wyeIndex } : {}),
+          ...(role ? { role } : {}),
+        };
+      });
+      const reverse = reverseClosureFeasible(
+        reversePorts,
+        {
+          switch: available.switch,
+          curve: available.curve,
+          straight: available.straight + available.level,
+          crossing: available.crossing,
+        },
+        {
+          horizon: options.reverseHorizon ?? 10,
+          maxNodes: options.reverseNodes ?? 4000,
+          timeMs: options.reverseTimeMs ?? 25,
+        },
+      );
+      if (stats) {
+        stats.reverseExactChecks++;
+        if (reverse.status === 'impossible') stats.reverseExactPruned++;
+        if (reverse.status === 'unknown') stats.reverseExactUnknown++;
+      }
+      if (reverse.status === 'impossible') return;
+    }
     if (options.reversePrune !== false && open.length > 1) {
       if (stats) stats.growthChecks++;
       if (!growthFeasible()) {

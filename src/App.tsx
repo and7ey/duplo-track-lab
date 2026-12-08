@@ -181,6 +181,9 @@ export default function App() {
     forceBridge:
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).has('bridge'),
+    reverseJunctions:
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).has('reverse'),
     lang: language,
   });
 
