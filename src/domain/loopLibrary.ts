@@ -1,0 +1,46 @@
+import data from '../data/closed-loops.json';
+import type { Inventory } from './types';
+
+export interface PrecomputedLoop {
+  pieces: number;
+  seq: string;
+  curves: number;
+  straights: number;
+}
+
+const LOOPS: PrecomputedLoop[] = data.loops.map((loop) => ({
+  pieces: loop.pieces,
+  seq: loop.seq,
+  curves: [...loop.seq].filter((ch) => ch !== 'S').length,
+  straights: [...loop.seq].filter((ch) => ch === 'S').length,
+}));
+
+/**
+ * Готовые замкнутые петли без поиска. Браузер только выбирает подходящую
+ * строку и собирает её через buildLoop — это доли миллисекунды.
+ */
+export function precomputedLoops(
+  inv: Inventory,
+  maxPieces: number,
+): PrecomputedLoop[] {
+  const straightBudget = inv.straight + inv.level;
+  return LOOPS.filter(
+    (loop) =>
+      loop.pieces <= maxPieces &&
+      loop.curves <= inv.curve &&
+      loop.straights <= straightBudget,
+  );
+}
+
+export function pickPrecomputedLoop(
+  inv: Inventory,
+  seed: number,
+  maxPieces = 20,
+): PrecomputedLoop | null {
+  const candidates = precomputedLoops(inv, maxPieces);
+  if (!candidates.length) return null;
+  // Разные seed — разные петли; стараемся не повторять самую частую.
+  return candidates[Math.abs(seed) % candidates.length];
+}
+
+export const PRECOMPUTED_LOOP_COUNT = LOOPS.length;
