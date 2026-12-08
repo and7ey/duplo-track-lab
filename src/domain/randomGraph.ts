@@ -525,11 +525,20 @@ function buildDense(
     if (roll < 0.62 && closeChord(state)) continue;
 
     let grown = false;
-    for (let attempt = 0; attempt < 6 && !grown; attempt++) {
+    for (let attempt = 0; attempt < 8 && !grown; attempt++) {
       const from = state.open[randInt(rng, 0, state.open.length - 1)];
-      const k = randInt(rng, 3, 9);
+      let k = randInt(rng, 3, 9);
+      let wantBridge = rng() < 0.3;
+      if (
+        state.bridges === 0 &&
+        inv.bridge > 0 &&
+        canAfford(state, inv, { switches: 3, straights: 8 })
+      ) {
+        k = 8;
+        wantBridge = true;
+      }
       if (!canAfford(state, inv, { switches: 3, straights: k })) break;
-      grown = addWye(state, from, k, rng() < 0.3);
+      grown = addWye(state, from, k, wantBridge);
     }
     if (!grown) {
       if (closeChord(state)) continue;
@@ -580,7 +589,7 @@ export function solveRandomGraph(
       deadline,
       Date.now() + Math.max(1200, Math.floor(remaining / 2)),
     );
-    const sparse = attempt % 4 === 0;
+    const sparse = attempt === 3 || attempt === 6;
     const solution = sparse
       ? build(inv, attemptSeed, slice)
       : buildDense(inv, attemptSeed, slice);

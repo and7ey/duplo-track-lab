@@ -374,7 +374,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     const solutions = solveRandomGraph(
       inv,
       options.seed ?? baseSeed,
-      options.randomTimeBudgetMs ?? 6200,
+      options.randomTimeBudgetMs ?? 8000,
     );
     for (const solution of solutions) {
       remember({
