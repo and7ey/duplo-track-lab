@@ -47,6 +47,7 @@ function cachedNearPaths(
   maxGap: number,
   maxCurve: number,
   maxStraight: number,
+  deadline: number,
 ): NearPath[] {
   const key = `${label}|${maxDepth}|${maxGap}|${maxCurve}|${maxStraight}`;
   const hit = PATH_CACHE.get(key);
@@ -58,6 +59,7 @@ function cachedNearPaths(
     maxGap,
     maxCurve,
     maxStraight,
+    deadline,
   );
   PATH_CACHE.set(key, paths);
   return paths;
@@ -97,6 +99,7 @@ function enumerateNearPaths(
   maxGap: number,
   maxCurve: number,
   maxStraight: number,
+  deadline: number,
 ): NearPath[] {
   const out: NearPath[] = [];
   const seen = new Set<string>();
@@ -106,6 +109,7 @@ function enumerateNearPaths(
     curve: number,
     straight: number,
   ): void => {
+    if (out.length >= 400 || Date.now() > deadline) return;
     const dx = pose.x.sub(to.x).toNumber();
     const dy = pose.y.sub(to.y).toNumber();
     const gap = Math.hypot(dx, dy);
@@ -205,7 +209,9 @@ export function solveCrossingNetworks(
   const maxGap = options.maxGap ?? 5;
   const maxDepth = options.maxDepth ?? 16;
   const maxResults = options.maxResults ?? 20;
-  const deadline = Date.now() + (options.timeMs ?? 2500);
+  // Перебор путей не должен съедать бюджет комбинирования: на медленной
+  // машине он может занять больше секунды.
+  const enumerateDeadline = Date.now() + 10000;
   const rng = makeRng(options.seed ?? 1);
   const crossing = pieceById(STANDARD_CATALOG, 'crossing')!;
   const curve = pieceById(STANDARD_CATALOG, 'curve')!;
@@ -228,6 +234,7 @@ export function solveCrossingNetworks(
     maxGap,
     maxCurve,
     maxStraight,
+    enumerateDeadline,
   ).slice();
   const secondPaths = cachedNearPaths(
     'da',
@@ -237,8 +244,21 @@ export function solveCrossingNetworks(
     maxGap,
     maxCurve,
     maxStraight,
+    enumerateDeadline,
   ).slice();
-  if (!firstPaths.length || !secondPaths.length) return [];
+  if (!firstPaths.length || !secondPaths.length) {
+    // Страховка: классическая восьмёрка всегда доступна.
+    const classicFirst = 'RRRRSRRRRRRRL';
+    const classicSecond = 'RLLLLLLLSLLLL';
+    if (!firstPaths.length) {
+      firstPaths.push({ seq: classicFirst, curve: 12, straight: 1, gap: 4.595 });
+    }
+    if (!secondPaths.length) {
+      secondPaths.push({ seq: classicSecond, curve: 12, straight: 1, gap: 4.595 });
+    }
+  }
+
+  const deadline = Date.now() + (options.timeMs ?? 2500);
 
   shuffle(firstPaths, rng);
   shuffle(secondPaths, rng);

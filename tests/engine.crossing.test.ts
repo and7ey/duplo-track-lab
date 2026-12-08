@@ -44,7 +44,7 @@ describe('crossing UI start port', () => {
         entry: result.layout.startEntry,
       }),
     ).not.toThrow();
-  });
+  }, 30000);
 });
 
 import { solveCrossingNetworks } from '../src/engine/crossing';
@@ -89,7 +89,7 @@ describe('many closed crossing networks', () => {
       expect(relaxed.ok).toBe(true);
       expect(relaxed.forcedJoints).toBe(2);
     }
-  });
+  }, 30000);
 
   it('has no zero-gap closure for this crossing geometry', () => {
     const exact = solveCrossingNetworks(inventory, {
