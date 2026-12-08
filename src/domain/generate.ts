@@ -24,6 +24,7 @@ import { solveGraphRewrite } from './graphRewrite';
 import { solveWyeGraph } from './wyeTree';
 import { solveRingGraph } from './wyeRing';
 import { solveGeneralGraph } from './graphSolver';
+import { solveRandomGraph } from './randomGraph';
 import type {
   SearchFamily,
   SearchPhase,
@@ -223,7 +224,7 @@ interface Candidate {
   flexMm?: number;
   bridgeSpan?: number;
   solver?: boolean;
-  solverKind?: 'port' | 'rewrite' | 'theta' | 'graph' | 'wye';
+  solverKind?: 'port' | 'rewrite' | 'theta' | 'graph' | 'wye' | 'random';
   matching?: boolean;
 }
 
@@ -336,7 +337,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     fingerprint: string;
     nameKey: LayoutNameKey;
     startEntry: 'a' | 'stem';
-    solverKind: 'port' | 'rewrite' | 'graph' | 'wye';
+    solverKind: 'port' | 'rewrite' | 'graph' | 'wye' | 'random';
     matching: boolean;
     wyeWyes?: number;
     wyeMode?: string;
@@ -366,8 +367,34 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     }
   };
 
-  let wyeFound = false;
-  if (inv.switch >= 12 && inv.curve >= 24) {
+  let randomFound = false;
+  if (inv.switch >= 12 && inv.curve >= 30) {
+    const solutions = solveRandomGraph(
+      inv,
+      options.seed ?? baseSeed,
+      4200,
+    );
+    for (const solution of solutions) {
+      remember({
+        pieces: solution.pieces,
+        joints: solution.joints,
+        counts: solution.counts,
+        total: solution.total,
+        check: solution.check,
+        fingerprint: solution.fingerprint,
+        nameKey: 'switchWeb',
+        startEntry: 'stem',
+        solverKind: 'random',
+        matching: false,
+        wyeWyes: solution.wyes,
+        wyeMode: solution.mode,
+      });
+    }
+    if (solutions.length) randomFound = true;
+  }
+
+  let wyeFound = randomFound;
+  if (!wyeFound && inv.switch >= 12 && inv.curve >= 24) {
     const wyePicks: GeneralPick[] = [];
     const collect = (solutions: ReturnType<typeof solveWyeGraph>) => {
       for (const solution of solutions) {
@@ -615,11 +642,13 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       ? 'history'
       : undefined,
     note:
-      chosen.solverKind === 'wye'
-        ? t(lang, 'gen.note.wye')
-        : chosen.solverKind === 'graph'
-          ? t(lang, 'gen.note.graph')
-          : t(lang, 'gen.note.generalOnly'),
+      chosen.solverKind === 'random'
+        ? t(lang, 'gen.note.random')
+        : chosen.solverKind === 'wye'
+          ? t(lang, 'gen.note.wye')
+          : chosen.solverKind === 'graph'
+            ? t(lang, 'gen.note.graph')
+            : t(lang, 'gen.note.generalOnly'),
   };
 }
 

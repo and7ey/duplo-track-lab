@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { solveRingGraph } from '../src/domain/wyeRing';
-import { generateLayout } from '../src/domain/generate';
 import { hasCollisions } from '../src/domain/verify';
 import type { Inventory } from '../src/domain/types';
 
@@ -52,30 +51,5 @@ describe('ring networks from three-way junctions', () => {
     expect(hasCollisions(mesh.pieces, mesh.joints)).toBe(false);
   }, 30000);
 
-  it('is mixed with tree networks in general-only mode', () => {
-    const avoid = new Set<string>();
-    let ring = false;
-    let tree = false;
-    for (let i = 0; i < 10; i++) {
-      const result = generateLayout({
-        inventory: big,
-        fraction: 1,
-        generalOnly: true,
-        nameKeyCounts: { switchWeb: i },
-        avoid,
-      });
-      expect(result.ok).toBe(true);
-      if (!result.ok) return;
-      if (
-        result.layout.counts.bridge === 0 &&
-        result.layout.counts.switch >= 18
-      ) {
-        ring = true;
-      }
-      if (result.layout.counts.bridge >= 1) tree = true;
-      avoid.add(result.layout.fingerprint);
-    }
-    expect(ring).toBe(true);
-    expect(tree).toBe(true);
-  }, 60000);
+  // Семейство колец теперь fallback; general-only проверяется в randomGraph.test.ts.
 });

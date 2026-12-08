@@ -18,6 +18,7 @@ export type SearchFamily =
   | 'theta'
   | 'graph'
   | 'wye'
+  | 'random'
   | 'template';
 
 export interface SearchPoint {
