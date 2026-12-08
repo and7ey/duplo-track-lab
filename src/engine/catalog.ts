@@ -9,6 +9,7 @@ export type ConnectorKind =
   | 'track'
   | 'ramp_top'
   | 'arch_foot'
+  | 'arch_crest'
   | 'sealed';
 
 export interface PortDef {
@@ -160,7 +161,7 @@ export const STANDARD_CATALOG: PieceCatalog = {
       elevated: true,
       ports: [
         port('foot', A(0), A(0), A(0), 12, 'arch_foot'),
-        port('crest', A(192), A(0), A(96, 5), 0, 'arch_foot'),
+        port('crest', A(192), A(0), A(96, 5), 0, 'arch_crest'),
       ],
       routes: both('foot', 'crest'),
     },
@@ -224,6 +225,9 @@ export function connectorsMate(a: ConnectorKind, b: ConnectorKind): boolean {
   if (a === 'track' && b === 'track') return true;
   if (a === 'ramp_top' && b === 'arch_foot') return true;
   if (a === 'arch_foot' && b === 'ramp_top') return true;
+  if (a === 'arch_crest' && b === 'arch_crest') return true;
+  if (a === 'arch_crest' && b === 'ramp_top') return true;
+  if (a === 'ramp_top' && b === 'arch_crest') return true;
   return false;
 }
 

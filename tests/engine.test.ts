@@ -36,6 +36,7 @@ describe('exact geometry engine', () => {
     expect(portById(straight, 'b')!.x.equals(Alg.rat(128))).toBe(true);
     expect(portById(ramp, 'high')!.z.equals(Alg.rat(288, 5))).toBe(true);
     expect(portById(span, 'crest')!.z.equals(Alg.rat(96, 5))).toBe(true);
+    expect(portById(span, 'crest')!.kind).toBe('arch_crest');
     expect(portById(ramp, 'high')!.kind).toBe('ramp_top');
     expect(portById(span, 'foot')!.kind).toBe('arch_foot');
     expect(connectorsMate('ramp_top', 'arch_foot')).toBe(true);

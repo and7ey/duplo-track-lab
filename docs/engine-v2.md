@@ -105,3 +105,18 @@
 DFS встроен в `generateGeneralOnly` и в обычный режим: сначала DFS,
 затем v2-дерево, если DFS не набрал ≥12 стрелок. Живой UI теперь может
 показывать сети, найденные точным перебором, а не только дерево.
+
+## 3D-мост (шаг 2)
+
+`src/engine/bridgeEdge.ts` строит точный мост:
+
+```text
+ramp low → ramp high (z=57.6)
+→ span foot → span crest (z=76.8)
+→ span crest → span foot (z=57.6)
+→ ramp high → ramp low (z=0)
+```
+
+Длина 1024 мм, все стыки точные, `ramp_top`↔`arch_foot`,
+`arch_crest`↔`arch_crest`. Тест `tests/engine.3d.test.ts` проверяет
+`x=1152`, `y=0`, `z=0`, 4 соединения и отсутствие ошибок стыков.
