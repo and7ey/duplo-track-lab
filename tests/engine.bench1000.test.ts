@@ -13,7 +13,7 @@ const inv: Inventory = {
 };
 
 describe('1000 unique v2 solutions', () => {
-  it('passes the simulator for 1000 distinct networks', () => {
+  it('passes the simulator for 1000 distinct networks', async () => {
     const seen = new Set<string>();
     let seeds = 0;
     let simFails = 0;
@@ -27,6 +27,9 @@ describe('1000 unique v2 solutions', () => {
       if (!simulateExact(solution.exact).ok) simFails++;
       if ([10, 100, 1000].includes(seen.size) && !marks[seen.size]) {
         marks[seen.size] = performance.now() - t0;
+      }
+      if (seen.size % 25 === 0) {
+        await new Promise((r) => setTimeout(r, 0));
       }
     }
     console.log('v2 1000:', {
