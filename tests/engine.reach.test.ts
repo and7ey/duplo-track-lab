@@ -152,6 +152,9 @@ describe('exact reverse pruning', () => {
       const stats: NetworkDfsStats = {
         reverseChecks: 0,
         reversePruned: 0,
+        growthChecks: 0,
+        growthPruned: 0,
+        exhausted: false,
       };
       const on = solveNetworkDfs(inventory, { ...options, stats });
       expect(on.map((s) => s.fingerprint).sort()).toEqual(
@@ -162,4 +165,44 @@ describe('exact reverse pruning', () => {
       for (const solution of on) expect(solution.check.ok).toBe(true);
     }, 30000);
   }
+});
+
+describe('reverse pruning in the growth phase', () => {
+  it('exhausts the search and keeps every solution', () => {
+    const inventory = {
+      straight: 20,
+      curve: 40,
+      switch: 9,
+      level: 0,
+      crossing: 0,
+      bridge: 0,
+    };
+    const options = {
+      seed: 1,
+      maxResults: 100,
+      maxNodes: 300000,
+      maxPieces: 22,
+      timeMs: 6000,
+      fillGaps: true,
+    };
+    const off = solveNetworkDfs(inventory, {
+      ...options,
+      reversePrune: false,
+    });
+    const stats: NetworkDfsStats = {
+      reverseChecks: 0,
+      reversePruned: 0,
+      growthChecks: 0,
+      growthPruned: 0,
+      exhausted: false,
+    };
+    const on = solveNetworkDfs(inventory, { ...options, stats });
+    expect(stats.exhausted).toBe(true);
+    expect(stats.growthPruned).toBeGreaterThan(0);
+    expect(on.map((s) => s.fingerprint).sort()).toEqual(
+      off.map((s) => s.fingerprint).sort(),
+    );
+    expect(off.length).toBeGreaterThan(0);
+    for (const solution of on) expect(solution.check.ok).toBe(true);
+  }, 30000);
 });

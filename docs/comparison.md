@@ -9,10 +9,10 @@
 | Замыкание | точное равенство | точное равенство |
 | Каталог | JSON + ramp/span/buffer | JSON-подобный TS-каталог, ramp/span/buffer |
 | 3D | ramp/span/floor/clearance | точный bridge edge, validator; 3D-мост выведен в UI |
-| Поиск | DFS + reverse tables + symmetry | DFS + MCV + dedupe + resource reverse tables (Pareto) + endgame pruning |
+| Поиск | DFS + reverse tables + symmetry | DFS + MCV + dedupe + resource reverse tables (Pareto), pruning in growth and closure phases |
 | Пересечения | X как два пути | X-узел в DFS; замкнутая crossing-сеть не найдена |
 | Симулятор | `drive.py`, классификация | `simulateExact` + `checkLayout` |
-| 65 тестов | да | 110 тестов (28 файлов) |
+| 65 тестов | да | 111 тестов (28 файлов) |
 | 30 completion-кейсов, lookahead 10 | 0.394 с (наш замер) | — |
 | 30 completion-кейсов, lookahead 0 | 3.721 с (наш замер) | — |
 | Все петли 12 кривых + 6 прямых | 0.13 с | — |
@@ -30,9 +30,9 @@ Python 3.15): 30 completion-кейсов за 0.394 с с reverse-таблица
 арифметика.
 
 Вывод: по exact-арифметике и базовой генерации мы близки; ресурсная
-reverse-reachability с инвентарём теперь работает как точное отсечение
-эндшпиля, но симметрийного сокращения и проверки произвольных crossing-сетей
-у duplotrain всё ещё больше. 3D-мост, симулятор и запуск в UI у нас закрыты.
+reverse-reachability с инвентарём работает как точное отсечение и в фазе
+роста, и в эндшпиле, но симметрийного сокращения и проверки произвольных
+crossing-сетей у duplotrain всё ещё больше. 3D-мост, симулятор и запуск в UI у нас закрыты.
 
 Точный 3D-мост теперь выведен в UI: `ramp + span + span + ramp`
 схлопывается в макропредмет «мост» с сохранением всех точных стыков

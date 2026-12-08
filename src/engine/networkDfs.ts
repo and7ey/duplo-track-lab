@@ -30,6 +30,11 @@ export interface NetworkDfsOptions {
 export interface NetworkDfsStats {
   reverseChecks: number;
   reversePruned: number;
+  /** Проверки фазы роста: хватает ли стрелок/прямых на обязательные развязки. */
+  growthChecks: number;
+  growthPruned: number;
+  /** Поиск завершился сам, а не по лимиту времени/узлов/результатов. */
+  exhausted: boolean;
 }
 
 export interface NetworkDfsSolution {
@@ -199,6 +204,9 @@ export function solveNetworkDfs(
   if (stats) {
     stats.reverseChecks = 0;
     stats.reversePruned = 0;
+    stats.growthChecks = 0;
+    stats.growthPruned = 0;
+    stats.exhausted = false;
   }
   const horizon = options.reverseHorizon ?? 10;
   let resourceTable: ReturnType<typeof buildResourceReachTable> | null = null;
@@ -300,31 +308,41 @@ export function solveNetworkDfs(
    * поэтому если проверка не нашла ни одного варианта, DFS тоже не сможет
    * закрыться.
    */
+  const currentBudget = (): ReachCost => ({
+    curve: available.curve,
+    straight: available.straight + available.level,
+  });
+
+  /** Стоимости закрыть пару портов стыком, петлёй или путём S/L/R. */
+  const pairCosts = (
+    a: OpenPort,
+    b: OpenPort,
+    budget: ReachCost,
+  ): ReachCost[] => {
+    const pa = layout.port(a.piece, a.port);
+    const pb = layout.port(b.piece, b.port);
+    if (
+      pa.x.equals(pb.x) &&
+      pa.y.equals(pb.y) &&
+      pa.z.equals(pb.z) &&
+      (pa.h + 12) % 24 === pb.h
+    ) {
+      return [{ curve: 0, straight: 0 }];
+    }
+    if (budget.curve >= 10 && isBalloonPair(a, b)) {
+      return [{ curve: 10, straight: 0 }];
+    }
+    if (!resourceTable) resourceTable = buildResourceReachTable(horizon);
+    return pathCosts(resourceTable, pa, pb, budget);
+  };
+
   const canCloseRemaining = (): boolean => {
-    const budget: ReachCost = {
-      curve: available.curve,
-      straight: available.straight + available.level,
-    };
+    const budget = currentBudget();
     if (open.length % 2 !== 0) return false;
     if (open.length === 0) return true;
-    if (!resourceTable) resourceTable = buildResourceReachTable(horizon);
 
-    const edge = (a: OpenPort, b: OpenPort): ReachCost[] => {
-      const pa = layout.port(a.piece, a.port);
-      const pb = layout.port(b.piece, b.port);
-      if (
-        pa.x.equals(pb.x) &&
-        pa.y.equals(pb.y) &&
-        pa.z.equals(pb.z) &&
-        (pa.h + 12) % 24 === pb.h
-      ) {
-        return [{ curve: 0, straight: 0 }];
-      }
-      if (budget.curve >= 10 && isBalloonPair(a, b)) {
-        return [{ curve: 10, straight: 0 }];
-      }
-      return pathCosts(resourceTable!, pa, pb, budget);
-    };
+    const edge = (a: OpenPort, b: OpenPort): ReachCost[] =>
+      pairCosts(a, b, budget);
 
     const memo = new Map<string, boolean>();
     const solve = (
@@ -373,6 +391,40 @@ export function solveNetworkDfs(
       return false;
     };
     return solve(open.slice(), budget.curve, budget.straight);
+  };
+
+
+  /**
+   * Отсечение фазы роста. Порт, у которого нет ни одного партнёра для
+   * стыка/петли/пути, обязан быть расширен развязкой. Одна развязка
+   * тратит 3 стрелки и минимум 2 прямые и может закрыть не более трёх
+   * таких «одиноких» портов (сам порт и два новых стебля). Поэтому
+   * ceil(isolated / 3) развязок — нижняя оценка расхода; если стрелок
+   * или прямых меньше, состояние гарантированно мёртвое.
+   */
+  const growthFeasible = (): boolean => {
+    if (open.length === 0) return true;
+    // Пересечение тоже умеет расширять одинокий порт (1 crossing, 0 стрелок),
+    // поэтому при его наличии нижняя оценка по развязкам недействительна.
+    if (available.crossing >= 1) return true;
+    const budget = currentBudget();
+    let isolated = 0;
+    for (let i = 0; i < open.length; i++) {
+      let hasPartner = false;
+      for (let j = 0; j < open.length; j++) {
+        if (i === j) continue;
+        if (pairCosts(open[i], open[j], budget).length) {
+          hasPartner = true;
+          break;
+        }
+      }
+      if (!hasPartner) isolated++;
+    }
+    if (isolated === 0) return true;
+    const forks = Math.ceil(isolated / 3);
+    if (available.switch < forks * 3) return false;
+    if (available.straight + available.level < forks * 2) return false;
+    return true;
   };
 
   const snapshot = () => ({
@@ -520,6 +572,13 @@ export function solveNetworkDfs(
       available.switch >= 3 &&
       available.straight + available.level >= 2 &&
       layout.pieces.length + 5 <= maxPieces;
+    if (options.reversePrune !== false && open.length > 1) {
+      if (stats) stats.growthChecks++;
+      if (!growthFeasible()) {
+        if (stats) stats.growthPruned++;
+        return;
+      }
+    }
     if (
       options.reversePrune !== false &&
       !canGrowWye &&
@@ -732,5 +791,11 @@ export function solveNetworkDfs(
   };
 
   dfs();
+  if (stats) {
+    stats.exhausted =
+      results.length < maxResults &&
+      Date.now() <= deadline &&
+      nodes <= maxNodes;
+  }
   return results;
 }
