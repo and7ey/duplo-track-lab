@@ -603,7 +603,7 @@ export function solveRandomGraph(
     );
     const sparse = attempt === 4 || attempt === 8;
     const target =
-      attempt === 1 ? 6 : attempt === 2 ? 4 : attempt === 4 ? 8 : undefined;
+      attempt === 1 ? 4 : attempt === 2 ? 6 : attempt === 4 ? 8 : undefined;
     const solution = sparse
       ? build(inv, attemptSeed, slice, target)
       : buildDense(inv, attemptSeed, slice, target);
