@@ -307,8 +307,15 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     };
   }
   const avoid = options.avoid ?? new Set<string>();
+  // Для больших наборов с мостами/переездами сначала запускаем rewrite:
+  // switch-matching упирается в 8 портов и не использует эти детали.
+  const heavy =
+    inv.bridge > 0 ||
+    inv.level > 0 ||
+    inventoryTotal(inv) >= 100;
   const deadline =
-    Date.now() + Math.max(3000, options.matchingTimeBudgetMs ?? 4500);
+    Date.now() +
+    Math.max(3000, options.matchingTimeBudgetMs ?? (heavy ? 7000 : 4500));
 
   interface GeneralPick {
     pieces: MatchingSolution['pieces'];
@@ -341,6 +348,37 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       best = pick;
     }
   };
+
+  const runRewrite = (budgetMs: number, count: number) => {
+    for (let i = 0; i < count; i++) {
+      if (Date.now() > deadline) break;
+      tries++;
+      const solution: NetworkSolution | null = solveNetwork({
+        inventory: inv,
+        target,
+        seed: (options.seed ?? 1) + i * 104729,
+        attempts: 20,
+        timeBudgetMs: budgetMs,
+      });
+      if (!solution || !solution.check.ok) continue;
+      remember({
+        pieces: solution.pieces,
+        joints: solution.joints,
+        counts: solution.counts,
+        total: solution.total,
+        check: solution.check,
+        fingerprint: solution.fingerprint,
+        nameKey: solution.nameKey,
+        startEntry: 'a',
+        solverKind: 'rewrite',
+        matching: false,
+      });
+    }
+  };
+
+  if (heavy) {
+    runRewrite(2500, 2);
+  }
 
   // Open-port matching: разные seed'ы дают разные геометрии.
   const seeds = [1, 2, 12, 14, 18, 19];
@@ -382,32 +420,8 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     });
   }
 
-  // Rewrite-сеть: стохастический многоугольник с разъездами, мостами и
-  // переездами. Это позволяет использовать большие наборы и не застревать
-  // на одной «стрелочной сети».
-  for (let i = 0; i < 4; i++) {
-    if (Date.now() > deadline) break;
-    tries++;
-    const solution: NetworkSolution | null = solveNetwork({
-      inventory: inv,
-      target,
-      seed: (options.seed ?? 1) + i * 104729,
-      attempts: 20,
-      timeBudgetMs: 800,
-    });
-    if (!solution || !solution.check.ok) continue;
-    remember({
-      pieces: solution.pieces,
-      joints: solution.joints,
-      counts: solution.counts,
-      total: solution.total,
-      check: solution.check,
-      fingerprint: solution.fingerprint,
-      nameKey: solution.nameKey,
-      startEntry: 'a',
-      solverKind: 'rewrite',
-      matching: false,
-    });
+  if (!heavy) {
+    runRewrite(900, 2);
   }
 
   // Гарантированный запас: две стрелки встык замыкаются почти всегда.
