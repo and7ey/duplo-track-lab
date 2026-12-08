@@ -306,19 +306,32 @@ export function solveNetwork(
   // Быстрый детерминированный проход: равные стороны, максимум разъездов,
   // один мост. Гарантирует, что солвер вернёт валидный трек даже при
   // небольшом бюджете времени.
-  const constRng = () => 0.1;
+  // Детерминированный проход тоже зависит от seed: иначе форма всегда
+  // одна и та же, даже если меняются seed'ы.
+  const stableRng = mulberry32(baseSeed);
   for (const sides of shapeOptions) {
-    const sol = tryBuild(options.inventory, constRng, target, sides);
+    const sol = tryBuild(options.inventory, stableRng, target, sides);
     if (!sol) continue;
     const shapeBonus =
       sol.shape === shapeName(preferredSides).shape ? -50 : 0;
     const score =
       -sol.counts.switch * 10000 +
       Math.abs(sol.total - target) +
-      shapeBonus;
+      shapeBonus +
+      stableRng() * 6;
     if (score < bestScore) {
       bestScore = score;
       best = { ...sol, seed: baseSeed, attempts: 0 };
+    }
+  }
+  // Страховка: если seeded-проход не собрал сеть, пробуем ровный шаблон.
+  if (!best) {
+    const constRng = () => 0.1;
+    for (const sides of shapeOptions) {
+      const sol = tryBuild(options.inventory, constRng, target, sides);
+      if (!sol) continue;
+      best = { ...sol, seed: baseSeed, attempts: 0 };
+      break;
     }
   }
   for (let i = 0; i < attempts; i++) {
@@ -333,7 +346,8 @@ export function solveNetwork(
     const score =
       -sol.counts.switch * 10000 +
       Math.abs(sol.total - target) +
-      shapeBonus;
+      shapeBonus +
+      rng() * 6;
     if (score < bestScore) {
       bestScore = score;
       best = { ...sol, seed: baseSeed + i, attempts: i + 1 };

@@ -16,7 +16,7 @@ import {
   type LayoutCheck,
 } from './verify';
 import { countPieces } from './builder';
-import { solveNetwork } from './networkSolver';
+import { solveNetwork, type NetworkSolution } from './networkSolver';
 import { solvePortGraph } from './portSolver';
 import { solveMatching, type MatchingSolution } from './matchingSolver';
 import { solveTheta } from './thetaSolver';
@@ -354,6 +354,40 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       best = pick;
     }
   };
+
+  const runRewrite = (budgetMs: number, count: number) => {
+    for (let i = 0; i < count; i++) {
+      if (Date.now() > deadline) break;
+      tries++;
+      const solution: NetworkSolution | null = solveNetwork({
+        inventory: inv,
+        target,
+        seed: (options.seed ?? baseSeed) + i * 7919,
+        attempts: 24,
+        timeBudgetMs: budgetMs,
+        // Двенадцатигранник даёт много длинных сторон под разъезды,
+        // поэтому ветвлений больше, чем у треугольника.
+        sides: 12,
+      });
+      if (!solution || !solution.check.ok) continue;
+      remember({
+        pieces: solution.pieces,
+        joints: solution.joints,
+        counts: solution.counts,
+        total: solution.total,
+        check: solution.check,
+        fingerprint: solution.fingerprint,
+        nameKey: solution.nameKey,
+        startEntry: 'a',
+        solverKind: 'rewrite',
+        matching: false,
+      });
+    }
+  };
+
+  if (heavy) {
+    runRewrite(2200, 3);
+  }
 
   // Open-port matching: разные seed'ы дают разные геометрии.
   const seeds = [7, 8, 3, 6, 1, 2, 10, 15];
