@@ -184,6 +184,7 @@ interface BuildState {
   maxWyes: number;
   loops: number;
   bridges: number;
+  chords: number;
 }
 
 function snapshot(state: BuildState) {
@@ -195,6 +196,7 @@ function snapshot(state: BuildState) {
       stems: w.stems,
       open: new Set(w.open),
     })),
+    chords: state.chords,
   };
 }
 
@@ -203,6 +205,7 @@ function restore(state: BuildState, snap: ReturnType<typeof snapshot>) {
   state.b.joints.length = snap.joints;
   state.open = snap.open;
   state.wyes = snap.wyes;
+  state.chords = snap.chords;
 }
 
 function canAfford(state: BuildState, inv: Inventory, extra: {
@@ -349,6 +352,7 @@ function closeChord(state: BuildState): boolean {
     }
     removeOpen(state, a);
     removeOpen(state, z);
+    state.chords++;
     if (hasCollisions(b.pieces, b.joints)) {
       restore(state, snap);
       continue;
@@ -384,8 +388,8 @@ function build(inv: Inventory, seed: number, deadline: number): WyeSolution | nu
     maxWyes,
     loops: 0,
     bridges: 0,
+    chords: 0,
   };
-
   // Фаза 1: редкое дерево. Петель пока не ставим — оставляем порты
   // для хорд, чтобы получить циклы через несколько развязок.
   let guard = 0;
@@ -398,9 +402,19 @@ function build(inv: Inventory, seed: number, deadline: number): WyeSolution | nu
     for (let attempt = 0; attempt < 12 && !grown; attempt++) {
       if (!state.open.length) break;
       const from = state.open[randInt(rng, 0, state.open.length - 1)];
-      const k = randInt(rng, 3, 9);
+      let k = randInt(rng, 3, 9);
+      let wantBridge = rng() < 0.3;
+      if (
+        state.bridges === 0 &&
+        inv.bridge > 0 &&
+        rng() < 0.6 &&
+        canAfford(state, inv, { switches: 3, straights: 8 })
+      ) {
+        k = 8;
+        wantBridge = true;
+      }
       if (!canAfford(state, inv, { switches: 3, straights: k })) break;
-      grown = addWye(state, from, k, rng() < 0.3);
+      grown = addWye(state, from, k, wantBridge);
     }
     if (!grown) break;
   }
@@ -481,8 +495,8 @@ function buildDense(
     maxWyes,
     loops: 0,
     bridges: 0,
+    chords: 0,
   };
-
   let guard = 0;
   while (state.open.length > 0 && Date.now() < deadline && guard++ < 80) {
     const canGrow = state.wyes.length < state.maxWyes;
@@ -513,9 +527,9 @@ function buildDense(
     let grown = false;
     for (let attempt = 0; attempt < 6 && !grown; attempt++) {
       const from = state.open[randInt(rng, 0, state.open.length - 1)];
-      const k = randInt(rng, 2, 7);
+      const k = randInt(rng, 3, 9);
       if (!canAfford(state, inv, { switches: 3, straights: k })) break;
-      grown = addWye(state, from, k, rng() < 0.25);
+      grown = addWye(state, from, k, rng() < 0.3);
     }
     if (!grown) {
       if (closeChord(state)) continue;
@@ -566,10 +580,10 @@ export function solveRandomGraph(
       deadline,
       Date.now() + Math.max(1200, Math.floor(remaining / 2)),
     );
-    const solution =
-      attempt % 2 === 1
-        ? buildDense(inv, attemptSeed, slice)
-        : build(inv, attemptSeed, slice);
+    const sparse = attempt % 4 === 0;
+    const solution = sparse
+      ? build(inv, attemptSeed, slice)
+      : buildDense(inv, attemptSeed, slice);
     if (!solution) continue;
     if (seen.has(solution.fingerprint)) continue;
     seen.add(solution.fingerprint);
