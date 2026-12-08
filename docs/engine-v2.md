@@ -151,3 +151,21 @@ simFails      — 0
 `tests/engine.crossing.test.ts` проверяет `checkLayout.ok` и counts.
 Форма добавлена в v2-выбор генератора и в UI (старая модель умеет
 рисовать crossing); при выборе показывается примечание о натяге.
+
+## Crossing в UI: исправление
+
+Причина падения: crossing-восьмёрка имеет `startEntry: 'a'` (первая
+деталь — crossing), а UI-конструктор передавал в `checkLayout` `'stem'`.
+`traversalOptions` бросал «Неизвестный порт пересечения: stem».
+
+Исправлено:
+
+- `LayoutModel.startEntry` для crossing = `'a'`;
+- `ErrorBoundary` в `main.tsx` показывает ошибку вместо пустого экрана;
+- `?crossing=1` принудительно выбирает crossing-сеть для проверки;
+- UI-регрессия `tests/ui.crossing.test.tsx` рендерит `TrackCanvas`
+  с crossing-сетью через `renderToString`;
+- доменный тест проверяет `startEntry='a'` и `checkLayout` без throw.
+
+Живой результат: 24 кривые, 2 прямые, 1 пересечение, 27 деталей,
+натяг 9.2 мм, маршрут ≈3.6 м.

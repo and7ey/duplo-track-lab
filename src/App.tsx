@@ -175,6 +175,9 @@ export default function App() {
     ),
     previousSwitchCount: history[0]?.layout.counts.switch,
     generalOnly: only,
+    forceCrossing:
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).has('crossing'),
     lang: language,
   });
 

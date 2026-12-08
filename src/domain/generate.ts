@@ -79,6 +79,8 @@ export interface GenerateOptions {
   randomTimeBudgetMs?: number;
   /** Сколько стрелок было в предыдущем треке (для чередования размера). */
   previousSwitchCount?: number;
+  /** Принудительно выбрать crossing-сеть (для UI-регрессии). */
+  forceCrossing?: boolean;
   /** Колбэк реального прогресса: снимки собираемой сети. */
   onProgress?: SearchProgressHandler;
   /** Только общий поиск по портам, без шаблонных семейств. */
@@ -313,6 +315,7 @@ interface V2Like {
   fingerprint: string;
   check: LayoutCheck;
   flexMm?: number;
+  startEntry?: 'a' | 'stem';
 }
 
 function generateGeneralOnly(options: GenerateOptions): GenerateResult {
@@ -364,12 +367,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       v2Solutions.push(solution);
     }
   }
-  if (
-    options.seed !== undefined &&
-    inv.crossing >= 1 &&
-    inv.curve >= 24 &&
-    inv.straight >= 2
-  ) {
+  if (inv.crossing >= 1 && inv.curve >= 24 && inv.straight >= 2) {
     const crossing = solveCrossingFigureEight();
     if (
       crossing &&
@@ -383,7 +381,45 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
         fingerprint: crossing.fingerprint,
         check: crossing.check,
         flexMm: crossing.forcedMm,
+        startEntry: 'a',
       });
+    }
+  }
+  if (options.forceCrossing) {
+    const crossing = v2Solutions.find((x) => x.counts.crossing > 0);
+    if (crossing) {
+      const bbox = layoutBBox(crossing.pieces);
+      return {
+        ok: true,
+        layout: {
+          pieces: crossing.pieces,
+          joints: crossing.joints,
+          counts: crossing.counts,
+          total: crossing.total,
+          bbox,
+          fingerprint: crossing.fingerprint,
+          name: layoutName(lang, 'switchWeb', ''),
+          nameKey: 'switchWeb',
+          overpasses: 0,
+          source: 'solver',
+          solverKind: 'v2',
+          matching: false,
+          lapsToCover: crossing.check.lapsToCover,
+          startEntry: 'a',
+          ...(crossing.flexMm ? { flexMm: crossing.flexMm } : {}),
+        },
+        check: crossing.check,
+        target,
+        tries: v2Solutions.length,
+        usedSwitches: false,
+        repeated: options.seen?.has(crossing.fingerprint) ?? false,
+        repeatKind: options.seen?.has(crossing.fingerprint)
+          ? 'history'
+          : undefined,
+        note: t(lang, 'gen.note.crossing', {
+          mm: (crossing.flexMm ?? 0).toFixed(1),
+        }),
+      };
     }
   }
   if (v2Solutions.length) {
@@ -426,7 +462,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
         solverKind: 'v2',
         matching: false,
         lapsToCover: chosen.check.lapsToCover,
-        startEntry: 'stem',
+        startEntry: chosen.startEntry ?? 'stem',
         ...(chosen.flexMm ? { flexMm: chosen.flexMm } : {}),
       };
       return {
@@ -1041,12 +1077,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
         solutions.push(solution);
       }
     }
-    if (
-    options.seed !== undefined &&
-    inv.crossing >= 1 &&
-    inv.curve >= 24 &&
-    inv.straight >= 2
-  ) {
+    if (inv.crossing >= 1 && inv.curve >= 24 && inv.straight >= 2) {
       const crossing = solveCrossingFigureEight();
       if (
         crossing &&
@@ -1060,7 +1091,45 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
           fingerprint: crossing.fingerprint,
           check: crossing.check,
           flexMm: crossing.forcedMm,
+          startEntry: 'a',
         });
+      }
+    }
+    if (options.forceCrossing) {
+      const crossing = solutions.find((x) => x.counts.crossing > 0);
+      if (crossing) {
+        const bbox = layoutBBox(crossing.pieces);
+        return {
+          ok: true,
+          layout: {
+            pieces: crossing.pieces,
+            joints: crossing.joints,
+            counts: crossing.counts,
+            total: crossing.total,
+            bbox,
+            fingerprint: crossing.fingerprint,
+            name: layoutName(lang, 'switchWeb', ''),
+            nameKey: 'switchWeb',
+            overpasses: 0,
+            source: 'solver',
+            solverKind: 'v2',
+            matching: false,
+            lapsToCover: crossing.check.lapsToCover,
+            startEntry: 'a',
+            ...(crossing.flexMm ? { flexMm: crossing.flexMm } : {}),
+          },
+          check: crossing.check,
+          target,
+          tries: solutions.length,
+          usedSwitches: false,
+          repeated: options.seen?.has(crossing.fingerprint) ?? false,
+          repeatKind: options.seen?.has(crossing.fingerprint)
+            ? 'history'
+            : undefined,
+          note: t(lang, 'gen.note.crossing', {
+            mm: (crossing.flexMm ?? 0).toFixed(1),
+          }),
+        };
       }
     }
     if (solutions.length) {
@@ -1082,7 +1151,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
         solverKind: 'v2',
         matching: false,
         lapsToCover: chosen.check.lapsToCover,
-        startEntry: 'stem',
+        startEntry: chosen.startEntry ?? 'stem',
         ...(chosen.flexMm ? { flexMm: chosen.flexMm } : {}),
       };
       return {
