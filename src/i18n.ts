@@ -231,6 +231,8 @@ const ru: Dict = {
     'Готовый замкнутый трек из предрасчитанной библиотеки — без поиска в браузере.',
   'gen.note.gallery':
     'Готовая сеть из офлайн-галереи для этого инвентаря — без поиска в браузере.',
+  'gen.note.v2':
+    'Сеть собрана точным движком v2: стыки в ℚ(√2,√3), затем проверка коллизий и маршрута поезда.',
   'gen.error.generic.title': 'Не получилось собрать трек.',
   'gen.error.generic.advice':
     'Попробуй изменить количество деталей или нажать «Собрать другой трек».',
@@ -514,6 +516,8 @@ const en: Dict = {
     'A ready closed track from the precomputed library — no search in the browser.',
   'gen.note.gallery':
     'A ready network from the offline gallery for this inventory — no search in the browser.',
+  'gen.note.v2':
+    'Built by the exact v2 engine: joints in ℚ(√2,√3), then collision and train-route checks.',
   'gen.error.generic.title': 'Could not build the track.',
   'gen.error.generic.advice':
     'Try changing the number of pieces or press “Build another track”.',

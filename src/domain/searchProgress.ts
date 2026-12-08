@@ -21,6 +21,7 @@ export type SearchFamily =
   | 'random'
   | 'library'
   | 'gallery'
+  | 'v2'
   | 'template';
 
 export interface SearchPoint {

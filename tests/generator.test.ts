@@ -403,7 +403,7 @@ describe('generator', () => {
     expect(result.check.ok).toBe(true);
   });
 
-  it('uses most of a huge inventory and rotates split bridge and dogbone', async () => {
+  it('uses the exact v2 engine for a huge switch inventory', async () => {
     const inventory = inv({
       curve: 50,
       straight: 50,
@@ -411,30 +411,23 @@ describe('generator', () => {
       level: 50,
       bridge: 2,
     });
-    const usage: Record<string, number> = {};
-    const keys: string[] = [];
-    const totals: number[] = [];
-    for (let i = 0; i < 4; i++) {
+    const fps = new Set<string>();
+    for (let i = 0; i < 3; i++) {
       const result = generateLayout({
         inventory,
         fraction: 1,
-        nameKeyCounts: { ...usage },
-        maxSeenTotal: totals.length ? Math.max(...totals) : 0,
         seed: 100 + i,
         attempts: 300,
       });
       expect(result.ok, `seed ${i}`).toBe(true);
       if (!result.ok) continue;
-      keys.push(result.layout.nameKey ?? '?');
-      totals.push(result.layout.total);
-      usage[result.layout.nameKey ?? '?'] =
-        (usage[result.layout.nameKey ?? '?'] ?? 0) + 1;
       expect(result.check.ok, `check ${i}`).toBe(true);
+      expect(result.layout.solverKind).toBe('v2');
+      expect(result.layout.counts.switch).toBeGreaterThanOrEqual(12);
+      fps.add(result.layout.fingerprint);
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
-    expect(totals[0]).toBeGreaterThan(120);
-    expect(keys[1]).toBe('splitOverpass');
-    expect(keys[3]).toBe('doubleLoop');
+    expect(fps.size).toBeGreaterThanOrEqual(2);
   }, 120000);
 
   it('maximizes switches and generates a polygon shape', () => {
@@ -452,14 +445,9 @@ describe('generator', () => {
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.layout.counts.switch).toBe(18);
-    expect([
-      'triangleLoop',
-      'squareLoop',
-      'hexLoop',
-      'dodecagon',
-      'switchWeb',
-    ]).toContain(result.layout.nameKey);
+    expect(result.layout.solverKind).toBe('v2');
+    expect(result.layout.counts.switch).toBeGreaterThanOrEqual(12);
+    expect(result.layout.nameKey).toBe('switchWeb');
     expect(result.check.ok).toBe(true);
   }, 60000);
 

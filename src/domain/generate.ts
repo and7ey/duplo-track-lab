@@ -27,6 +27,7 @@ import { solveGeneralGraph } from './graphSolver';
 import { solveRandomGraph } from './randomGraph';
 import { pickLoopNearTarget, loopItems } from './loopLibrary';
 import { pickGalleryLayout } from './gallery';
+import { solveV2Many } from '../engine/wye';
 import type {
   SearchFamily,
   SearchPhase,
@@ -230,7 +231,7 @@ interface Candidate {
   flexMm?: number;
   bridgeSpan?: number;
   solver?: boolean;
-  solverKind?: 'port' | 'rewrite' | 'theta' | 'graph' | 'wye' | 'random' | 'library' | 'gallery';
+  solverKind?: 'port' | 'rewrite' | 'theta' | 'graph' | 'wye' | 'random' | 'library' | 'gallery' | 'v2';
   matching?: boolean;
 }
 
@@ -318,9 +319,77 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     };
   }
   const avoid = options.avoid ?? new Set<string>();
+  const historyCount = Object.values(
+    options.nameKeyCounts ?? {},
+  ).reduce((sum, n) => sum + n, 0);
+  // Seed привязан к числу треков в истории: каждая следующая генерация
+  // начинает с другого места, поэтому формы чередуются, а не повторяются.
+  const baseSeed = options.seed ?? historyCount + 1;
+  const v2Solutions = solveV2Many(
+    inv,
+    baseSeed,
+    Math.min(2600, options.matchingTimeBudgetMs ?? 2600),
+  );
+  if (v2Solutions.length) {
+    // Чередуем размер сети v2, а не всегда берём максимум.
+    const groups = new Map<number, typeof v2Solutions>();
+    for (const solution of v2Solutions) {
+      const list = groups.get(solution.counts.switch) ?? [];
+      list.push(solution);
+      groups.set(solution.counts.switch, list);
+    }
+    const keys = [...groups.keys()].sort((a, b) => a - b);
+    let offset = Math.abs(baseSeed) % keys.length;
+    if (options.previousSwitchCount !== undefined && keys.length > 1) {
+      const at = keys.indexOf(options.previousSwitchCount);
+      if (at >= 0) offset = (at + 1) % keys.length;
+    }
+    let chosen = null;
+    for (let step = 0; step < keys.length; step++) {
+      const list = groups.get(keys[(offset + step) % keys.length])!;
+      const fresh = list.filter((x) => !avoid.has(x.fingerprint));
+      const pool = (fresh.length ? fresh : list)
+        .slice()
+        .sort((a, b) => b.total - a.total);
+      chosen = pool[0];
+      if (!avoid.has(chosen.fingerprint)) break;
+    }
+    if (chosen) {
+      const bbox = layoutBBox(chosen.pieces);
+      const layout: LayoutModel = {
+        pieces: chosen.pieces,
+        joints: chosen.joints,
+        counts: chosen.counts,
+        total: chosen.total,
+        bbox,
+        fingerprint: chosen.fingerprint,
+        name: layoutName(lang, 'switchWeb', ''),
+        nameKey: 'switchWeb',
+        overpasses: 0,
+        source: 'solver',
+        solverKind: 'v2',
+        matching: false,
+        lapsToCover: chosen.check.lapsToCover,
+        startEntry: 'stem',
+      };
+      return {
+        ok: true,
+        layout,
+        check: chosen.check,
+        target,
+        tries: v2Solutions.length,
+        usedSwitches: true,
+        repeated: options.seen?.has(chosen.fingerprint) ?? false,
+        repeatKind: options.seen?.has(chosen.fingerprint)
+          ? 'history'
+          : undefined,
+        note: t(lang, 'gen.note.v2'),
+      };
+    }
+  }
   const gallery = pickGalleryLayout(
     inv,
-    options.seed ?? 1,
+    baseSeed,
     options.previousSwitchCount,
   );
   if (gallery && !avoid.has(gallery.fingerprint)) {
@@ -385,12 +454,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       };
     }
   }
-  const historyCount = Object.values(
-    options.nameKeyCounts ?? {},
-  ).reduce((sum, n) => sum + n, 0);
-  // Seed привязан к числу треков в истории: каждая следующая генерация
-  // начинает с другого места, поэтому формы чередуются, а не повторяются.
-  const baseSeed = options.seed ?? historyCount + 1;
+
   // Для больших наборов с мостами/переездами сначала запускаем rewrite:
   // switch-matching упирается в 8 портов и не использует эти детали.
   const heavy =
@@ -410,7 +474,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     fingerprint: string;
     nameKey: LayoutNameKey;
     startEntry: 'a' | 'stem';
-    solverKind: 'port' | 'rewrite' | 'graph' | 'wye' | 'random' | 'library' | 'gallery';
+    solverKind: 'port' | 'rewrite' | 'graph' | 'wye' | 'random' | 'library' | 'gallery' | 'v2';
     matching: boolean;
     wyeWyes?: number;
     wyeMode?: string;
@@ -886,6 +950,51 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       } catch {
         // Битая запись библиотеки — пробуем следующую.
       }
+    }
+  }
+
+  // Для больших наборов новый точный движок v2 становится основным
+  // и в обычном режиме; шаблоны остаются fallback'ом.
+  if (inventoryTotal(inv) >= 150 && inv.switch >= 12) {
+    const solutions = solveV2Many(
+      inv,
+      options.seed ?? (Date.now() & 0x7fffffff),
+      Math.min(2600, options.matchingTimeBudgetMs ?? 2600),
+    );
+    if (solutions.length) {
+      const chosen = solutions.reduce((a, b) =>
+        b.total > a.total ? b : a,
+      );
+      const bbox = layoutBBox(chosen.pieces);
+      const layout: LayoutModel = {
+        pieces: chosen.pieces,
+        joints: chosen.joints,
+        counts: chosen.counts,
+        total: chosen.total,
+        bbox,
+        fingerprint: chosen.fingerprint,
+        name: layoutName(lang, 'switchWeb', ''),
+        nameKey: 'switchWeb',
+        overpasses: 0,
+        source: 'solver',
+        solverKind: 'v2',
+        matching: false,
+        lapsToCover: chosen.check.lapsToCover,
+        startEntry: 'stem',
+      };
+      return {
+        ok: true,
+        layout,
+        check: chosen.check,
+        target,
+        tries: solutions.length,
+        usedSwitches: true,
+        repeated: options.seen?.has(chosen.fingerprint) ?? false,
+        repeatKind: options.seen?.has(chosen.fingerprint)
+          ? 'history'
+          : undefined,
+        note: t(lang, 'gen.note.v2'),
+      };
     }
   }
 
