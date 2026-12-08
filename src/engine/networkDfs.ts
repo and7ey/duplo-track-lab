@@ -6,9 +6,11 @@ import { ExactLayout } from './layout';
 import { Alg } from './exact';
 import { convert, placeWye, type WyeNode } from './wye';
 import { validateExactLayout } from './validate';
+import { approachKey, buildReachTable } from './reachability';
 
 export interface NetworkDfsOptions {
   start?: 'wye' | 'crossing';
+  lookahead?: number;
   maxPieces?: number;
   maxNodes?: number;
   maxResults?: number;
@@ -139,6 +141,7 @@ export function solveNetworkDfs(
   const maxNodes = options.maxNodes ?? 20000;
   const maxResults = options.maxResults ?? 3;
   const deadline = Date.now() + (options.timeMs ?? 5000);
+  const reach = buildReachTable(options.lookahead ?? 6);
   const rng = makeRng(options.seed ?? 1);
   const available: Record<string, number> = {
     switch: inv.switch,
@@ -279,7 +282,17 @@ export function solveNetworkDfs(
     let best: OpenPort | null = null;
     let bestScore = Infinity;
     for (const p of open) {
-      const s = actions(p);
+      let s = actions(p);
+      if (open.length > 1) {
+        const pa = layout.port(p.piece, p.port);
+        let reachable = 0;
+        for (const other of open) {
+          if (other === p) continue;
+          const pb = layout.port(other.piece, other.port);
+          if (reach.has(approachKey(pa, pb))) reachable++;
+        }
+        s = s * 100 + reachable;
+      }
       if (s < bestScore) {
         bestScore = s;
         best = p;
