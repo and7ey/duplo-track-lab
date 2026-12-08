@@ -23,6 +23,7 @@ import { solveTheta } from './thetaSolver';
 import { solveGraphRewrite } from './graphRewrite';
 import { solveWyeGraph } from './wyeTree';
 import { solveRingGraph } from './wyeRing';
+import { solveGeneralGraph } from './graphSolver';
 import type {
   SearchFamily,
   SearchPhase,
@@ -408,6 +409,19 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
             inv,
             (options.seed ?? baseSeed) + i * 15485863,
             1400,
+          ),
+        );
+      }
+    }
+    if (inv.switch >= 12 && inv.curve >= 18) {
+      for (let i = 0; i < 2; i++) {
+        if (Date.now() > deadline) break;
+        tries++;
+        collect(
+          solveGeneralGraph(
+            inv,
+            (options.seed ?? baseSeed) + i * 32452843,
+            1600,
           ),
         );
       }
