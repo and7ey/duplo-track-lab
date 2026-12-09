@@ -486,7 +486,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       });
       if (bridge.ok && bridge.layout.counts.bridge > 0) return bridge;
     }
-    if (mood >= 5 && mood < 8 && inv.switch >= 2 && inv.curve >= 20) {
+    if (mood >= 5 && mood < 9 && inv.switch >= 2 && inv.curve >= 20) {
       const chord = generateLayout({
         ...options,
         generalOnly: false,
