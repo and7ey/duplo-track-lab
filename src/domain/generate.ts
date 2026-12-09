@@ -525,7 +525,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       if (bridge.ok && bridge.layout.counts.bridge > 0) return bridge;
     }
     if (mood >= 5 && mood < 9 && inv.switch >= 2 && inv.curve >= 20) {
-      const thetaChord = solveThetaChord(inv, moodSeed);
+      const thetaChord = solveThetaChord(inv, moodSeed, options.avoid);
       if (thetaChord) {
         return thetaChordSuccess(thetaChord, lang, target, options);
       }

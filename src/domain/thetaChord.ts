@@ -114,6 +114,7 @@ function addPath(
 export function solveThetaChord(
   inv: Inventory,
   seed = 1,
+  avoid?: Set<string>,
 ): ThetaChordSolution | null {
   if (inv.switch < 2 || inv.curve < 20) return null;
   const halves = [512, 640, 768];
@@ -179,12 +180,14 @@ export function solveThetaChord(
     if (hasCollisions(pieces, joints)) continue;
     const check = checkNetworkLayout(pieces, joints, { piece: a.id, entry: 'stem' });
     if (!check.ok) continue;
+    const fingerprint = layoutFingerprint(pieces);
+    if (avoid?.has(fingerprint)) continue;
     return {
       pieces,
       joints,
       counts,
       total: counts.straight + counts.curve + counts.switch,
-      fingerprint: layoutFingerprint(pieces),
+      fingerprint,
       check,
     };
   }
