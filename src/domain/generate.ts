@@ -427,7 +427,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       v2Solutions.push(solution);
     }
   }
-  if (inv.crossing >= 1 && inv.curve >= 24 && inv.straight >= 2) {
+  if (options.forceCrossing && inv.crossing >= 1 && inv.curve >= 24 && inv.straight >= 2) {
     const crossings = solveCrossingNetworks(inv, {
       maxResults: 4,
       maxDepth: 16,
@@ -538,10 +538,14 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       };
     }
   }
-  if (v2Solutions.length) {
+  // Если есть обычные сети без пересечения, не подмешиваем восьмёрки:
+  // crossing остаётся явным режимом (?crossing=1) или последним fallback'ом.
+  const nonCrossing = v2Solutions.filter((x) => x.counts.crossing === 0);
+  const selectionPool = nonCrossing.length ? nonCrossing : v2Solutions;
+  if (selectionPool.length) {
     // Чередуем размер сети v2, а не всегда берём максимум.
-    const groups = new Map<number, typeof v2Solutions>();
-    for (const solution of v2Solutions) {
+    const groups = new Map<number, typeof selectionPool>();
+    for (const solution of selectionPool) {
       const list = groups.get(solution.counts.switch) ?? [];
       list.push(solution);
       groups.set(solution.counts.switch, list);
@@ -559,7 +563,11 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       const pool = (fresh.length ? fresh : list)
         .slice()
         .sort((a, b) => b.total - a.total);
-      chosen = pool[0];
+      const groupKey = keys[(offset + step) % keys.length];
+      chosen =
+        groupKey === 0 && pool.length > 1
+          ? pool[Math.abs(baseSeed + step) % pool.length]
+          : pool[0];
       if (!avoid.has(chosen.fingerprint)) break;
     }
     if (chosen) {
@@ -709,6 +717,8 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
   };
 
   const remember = (pick: GeneralPick) => {
+    // По умолчанию не подмешиваем X-сети: они доступны через ?crossing=1.
+    if (pick.counts.crossing > 0 && !options.forceCrossing) return;
     const score = scoreOf(pick);
     if (score < bestScore) {
       bestScore = score;
@@ -982,12 +992,8 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
 
   const chosen = best as GeneralPick | null;
   if (!chosen) {
-    return {
-      ok: false,
-      reason: t(lang, 'gen.error.general.title'),
-      advice: t(lang, 'gen.error.general.advice'),
-      missingCurves: 0,
-    };
+    // Последний запас: обычная замкнутая петля из библиотеки.
+    return generateLayout({ ...options, generalOnly: false });
   }
 
   const bbox = layoutBBox(chosen.pieces);
@@ -1228,7 +1234,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
         solutions.push(solution);
       }
     }
-    if (inv.crossing >= 1 && inv.curve >= 24 && inv.straight >= 2) {
+    if (options.forceCrossing && inv.crossing >= 1 && inv.curve >= 24 && inv.straight >= 2) {
       const crossings = solveCrossingNetworks(inv, {
         maxResults: 4,
         maxDepth: 16,

@@ -10,9 +10,9 @@
 | Каталог | JSON + ramp/span/buffer | JSON-подобный TS-каталог, ramp/span/buffer |
 | 3D | ramp/span/floor/clearance | точный bridge edge, validator; 3D-мост выведен в UI |
 | Поиск | DFS + reverse tables + symmetry | DFS + MCV + dedupe + resource reverse tables + full reverse obligations + reverse synthesis with plan |
-| Пересечения | X как два пути | 500+ замкнутых X-сетей с измеренным люфтом 9.19 мм; точное нулевое замыкание доказано невозможным для 6376 |
+| Пересечения | X как два пути | 500+ замкнутых X-сетей с измеренным люфтом 9.19 мм; в обычной генерации X не подмешивается, включается через ?crossing=1 |
 | Симулятор | `drive.py`, классификация | `simulateExact` + `checkLayout` |
-| 65 тестов | да | 121 тест (28 файлов) |
+| 65 тестов | да | 122 теста (28 файлов) |
 | 30 completion-кейсов, lookahead 10 | 0.394 с (наш замер) | — |
 | 30 completion-кейсов, lookahead 0 | 3.721 с (наш замер) | — |
 | Все петли 12 кривых + 6 прямых | 0.13 с | — |
