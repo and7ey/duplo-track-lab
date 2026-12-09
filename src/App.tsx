@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { checkLayout } from './domain/verify';
+import { checkLayout, checkNetworkLayout } from './domain/verify';
 import {
   expectedTarget,
   recommendation,
@@ -124,7 +124,9 @@ export default function App() {
   const layout = current?.layout ?? null;
   const check = useMemo(() => {
     if (!layout) return null;
-    return checkLayout(layout.pieces, layout.joints, {
+    const checker =
+      layout.solverKind === 'chord' ? checkNetworkLayout : checkLayout;
+    return checker(layout.pieces, layout.joints, {
       piece: 0,
       entry: layout.startEntry,
     });

@@ -59,7 +59,8 @@ export type LayoutNameKey =
   | 'triangleLoop'
   | 'crossingLoop'
   | 'clover'
-  | 'doubleCrossover';
+  | 'doubleCrossover'
+  | 'chord';
 
 export interface Inventory {
   straight: number;
@@ -91,7 +92,7 @@ export interface LayoutModel {
   /** Форма собрана солвером сетей. */
   source?: 'solver';
   /** Каким солвером: порт-граф или rewrite. */
-  solverKind?: 'port' | 'rewrite' | 'theta' | 'graph' | 'wye' | 'random' | 'library' | 'gallery' | 'v2';
+  solverKind?: 'port' | 'rewrite' | 'theta' | 'graph' | 'wye' | 'random' | 'library' | 'gallery' | 'v2' | 'chord';
   /** Сеть собрана общим open-port matching. */
   matching?: boolean;
   /** Сколько кругов нужно, чтобы поезд проехал все детали. */

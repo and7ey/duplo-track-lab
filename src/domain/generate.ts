@@ -28,6 +28,7 @@ import { solveRandomGraph } from './randomGraph';
 import { pickLoopNearTarget, loopItems } from './loopLibrary';
 import { pickGalleryLayout } from './gallery';
 import { solveV2Many, solveV2BridgeLayout } from '../engine/wye';
+import { solveThetaChord, type ThetaChordSolution } from './thetaChord';
 import { synthesizeReverse } from '../engine/reverseBuild';
 import { solveNetworkDfs } from '../engine/networkDfs';
 import { solveCrossingNetworks, type CrossingSolution } from '../engine/crossing';
@@ -329,6 +330,43 @@ interface V2Like {
   overpasses?: number;
 }
 
+function thetaChordSuccess(
+  chord: ThetaChordSolution,
+  lang: Lang,
+  target: number,
+  options: GenerateOptions,
+): GenerateSuccess {
+  const bbox = layoutBBox(chord.pieces);
+  return {
+    ok: true,
+    layout: {
+      pieces: chord.pieces,
+      joints: chord.joints,
+      counts: chord.counts,
+      total: chord.total,
+      bbox,
+      fingerprint: chord.fingerprint,
+      name: layoutName(lang, 'chord', ''),
+      nameKey: 'chord',
+      overpasses: 0,
+      source: 'solver',
+      solverKind: 'chord',
+      matching: false,
+      lapsToCover: chord.check.lapsToCover,
+      startEntry: 'stem',
+    },
+    check: chord.check,
+    target,
+    tries: 1,
+    usedSwitches: true,
+    repeated: options.seen?.has(chord.fingerprint) ?? false,
+    repeatKind: options.seen?.has(chord.fingerprint)
+      ? 'history'
+      : undefined,
+    note: t(lang, 'gen.note.chord'),
+  };
+}
+
 function crossingSuccess(
   crossing: CrossingSolution,
   lang: Lang,
@@ -487,6 +525,10 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       if (bridge.ok && bridge.layout.counts.bridge > 0) return bridge;
     }
     if (mood >= 5 && mood < 9 && inv.switch >= 2 && inv.curve >= 20) {
+      const thetaChord = solveThetaChord(inv, moodSeed);
+      if (thetaChord) {
+        return thetaChordSuccess(thetaChord, lang, target, options);
+      }
       const chord = generateLayout({
         ...options,
         generalOnly: false,

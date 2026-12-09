@@ -777,3 +777,22 @@ export const KIND_LABELS: Record<PartKind, string> = {
   crossing: PARTS.crossing.label,
   bridge: PARTS.bridge.label,
 };
+
+/** Сетевая проверка: допускает несколько циклов, если маршрут покрывает все детали. */
+export function checkNetworkLayout(
+  pieces: PieceModel[],
+  joints: Joint[],
+  start: DirectedState,
+): LayoutCheck {
+  const base = checkLayout(pieces, joints, start);
+  const covered = new Set(base.route.map((t) => t.piece));
+  const blocking = base.reasons.filter((r) => !r.includes('сможет вернуться'));
+  const ok = blocking.length === 0 && covered.size === pieces.length;
+  return {
+    ...base,
+    ok,
+    reasons: ok
+      ? []
+      : [...blocking, ...(covered.size === pieces.length ? [] : ['Маршрут не покрывает все детали'])],
+  };
+}

@@ -234,6 +234,8 @@ const ru: Dict = {
     'Готовая сеть из офлайн-галереи для этого инвентаря — без поиска в браузере.',
   'gen.note.v2':
     'Сеть собрана точным движком v2: стыки в ℚ(√2,√3), затем проверка коллизий и маршрута поезда.',
+  'gen.note.chord':
+    'Сетевая хорда: петля и две стрелки, свободные ветки соединены отдельным путём. Проезд проверен с переключением стрелок.',
   'gen.note.crossing':
     'Сеть с X-пересечением; замыкание с измеренным натягом {mm} мм, затем проверка маршрута поезда.',
   'gen.note.bridge3d':
@@ -299,6 +301,7 @@ const ru: Dict = {
   'names.squareLoop': 'Скруглённый квадрат',
   'names.triangleLoop': 'Треугольник',
   'names.crossingLoop': 'Петля с пересечением',
+  'names.chord': 'Хорда',
   'names.clover': 'Тройная петля',
   'names.doubleCrossover': 'Двойной перекрёсток',
 
@@ -525,6 +528,8 @@ const en: Dict = {
     'A ready network from the offline gallery for this inventory — no search in the browser.',
   'gen.note.v2':
     'Built by the exact v2 engine: joints in ℚ(√2,√3), then collision and train-route checks.',
+  'gen.note.chord':
+    'Network chord: a loop plus two switches, their free branches joined by a separate path. Train coverage checked across switch states.',
   'gen.note.crossing':
     'Network with an X-crossing; closure uses a measured {mm} mm forced fit, then train-route checks.',
   'gen.note.bridge3d':
@@ -589,6 +594,7 @@ const en: Dict = {
   'names.squareLoop': 'Rounded square',
   'names.triangleLoop': 'Triangle',
   'names.crossingLoop': 'Crossing loop',
+  'names.chord': 'Chord',
   'names.clover': 'Triple loop',
   'names.doubleCrossover': 'Double crossover',
 
