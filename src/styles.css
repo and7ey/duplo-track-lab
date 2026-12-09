@@ -1107,9 +1107,10 @@ p {
   z-index: 5;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   flex-direction: column;
   gap: 12px;
+  padding-bottom: 22px;
   background: rgba(251, 247, 236, 0.96);
   backdrop-filter: blur(6px);
   border-radius: calc(var(--radius) + 4px);
@@ -1137,8 +1138,40 @@ p {
   height: 100%;
 }
 
-.search-piece {
-  opacity: 0.5;
+.search-piece.is-past {
+  opacity: 0.34;
+  transition: opacity 0.2s ease;
+}
+
+.search-piece.is-latest {
+  opacity: 1;
+  filter: drop-shadow(0 0 9px rgba(42, 157, 143, 0.55));
+  animation: search-piece-in 0.38s ease both;
+}
+
+@keyframes search-piece-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.search-latest-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.search-latest-layer svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .search-port {
