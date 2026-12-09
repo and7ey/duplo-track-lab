@@ -473,7 +473,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     }
     if (
       mood >= 3 &&
-      mood < 6 &&
+      mood < 5 &&
       inv.bridge >= 1 &&
       inv.crossing >= 1 &&
       inv.straight + inv.level >= 8
@@ -486,7 +486,7 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
       });
       if (bridge.ok && bridge.layout.counts.bridge > 0) return bridge;
     }
-    if (mood >= 6 && mood < 8 && inv.switch >= 2 && inv.curve >= 20) {
+    if (mood >= 5 && mood < 8 && inv.switch >= 2 && inv.curve >= 20) {
       const chord = generateLayout({
         ...options,
         generalOnly: false,
@@ -494,7 +494,13 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
         inventory: { ...inv, crossing: 0, bridge: 0 },
         seed: moodSeed,
       });
-      if (chord.ok) return chord;
+      if (
+        chord.ok &&
+        (chord.layout.nameKey === 'passingLoop' ||
+          chord.layout.nameKey === 'doublePassingLoop')
+      ) {
+        return chord;
+      }
     }
   }
   const dfsSolutions =
