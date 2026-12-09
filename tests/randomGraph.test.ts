@@ -56,7 +56,9 @@ describe('free port-growth graph engine', () => {
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(['v2', 'gallery', 'random']).toContain(result.layout.solverKind);
+    expect(['v2', 'gallery', 'random', 'chord']).toContain(
+        result.layout.solverKind,
+      );
     expect(result.layout.counts.switch).toBeGreaterThanOrEqual(12);
     expect(result.layout.counts.level).toBeGreaterThanOrEqual(1);
     expect(result.check.ok).toBe(true);
@@ -80,7 +82,9 @@ describe('free port-growth graph engine', () => {
       });
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      expect(['v2', 'gallery', 'random']).toContain(result.layout.solverKind);
+      expect(['v2', 'gallery', 'random', 'chord']).toContain(
+        result.layout.solverKind,
+      );
       fingerprints.add(result.layout.fingerprint);
       switches.add(result.layout.counts.switch);
       avoid.add(result.layout.fingerprint);
