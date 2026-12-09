@@ -3,6 +3,7 @@ import { checkLayout } from './domain/verify';
 import {
   expectedTarget,
   recommendation,
+  switchRecommendation,
   type GenerateFailure,
   type GenerateResult,
 } from './domain/generate';
@@ -94,7 +95,7 @@ function readForceFlags() {
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadState(DEFAULT_INVENTORY));
   const [busy, setBusy] = useState(false);
-  const [generalOnly, setGeneralOnly] = useState(false);
+  const generalOnly = true;
   // Последний реальный кадр поиска: что уже собрано и какие порты открыты.
   const [searchProgress, setSearchProgress] =
     useState<SearchProgress | null>(null);
@@ -154,7 +155,13 @@ export default function App() {
   }, [busy]);
 
   const target = expectedTarget(state.inventory, state.fraction);
-  const advice = recommendation(state.inventory, lang);
+  const switchAdvice = switchRecommendation(state.inventory, lang);
+  const oddSwitch =
+    state.inventory.switch % 2 === 1 ? t(lang, 'inv.oddSwitch') : null;
+  const switchNotice =
+    [oddSwitch, switchAdvice].filter(Boolean).join(' ') || null;
+  const adviceRaw = recommendation(state.inventory, lang);
+  const advice = adviceRaw && adviceRaw !== switchAdvice ? adviceRaw : null;
   const dirty =
     !!current &&
     (!inventoryEquals(current.inventory, state.inventory) ||
@@ -352,7 +359,7 @@ export default function App() {
   useEffect(() => {
     prefetchedRef.current = null;
     prefetchTokenRef.current++;
-  }, [state.inventory, state.fraction, generalOnly]);
+  }, [state.inventory, state.fraction]);
 
   useEffect(() => {
     if (initialised.current) return;
@@ -827,12 +834,11 @@ export default function App() {
             inventory={state.inventory}
             fraction={state.fraction}
             busy={busy}
-            generalOnly={generalOnly}
-            onGeneralOnly={setGeneralOnly}
             dirty={dirty}
             hasLayout={!!current}
             target={target}
             recommendation={advice}
+            switchNotice={switchNotice}
             onInventory={updateInventory}
             onFraction={updateFraction}
             onGenerate={() => runGenerate()}
@@ -845,36 +851,6 @@ export default function App() {
             }}
           />
 
-          <section className="panel howto">
-            <h3>{t(lang, 'how.title')}</h3>
-            <ol>
-              <li>
-                <span>1</span>
-                {t(lang, 'how.step1')}
-              </li>
-              <li>
-                <span>2</span>
-                {t(lang, 'how.step2')}
-              </li>
-              <li>
-                <span>3</span>
-                {t(lang, 'how.step3')}
-              </li>
-            </ol>
-            <p className="howto-note">{t(lang, 'how.note')}</p>
-          </section>
-
-          <section className="panel facts">
-            <h3>{t(lang, 'facts.title')}</h3>
-            <ul>
-              <li><span>{t(lang, 'facts.straight')}</span><strong>{t(lang, 'facts.straightValue')}</strong></li>
-              <li><span>{t(lang, 'facts.curve')}</span><strong>{t(lang, 'facts.curveValue')}</strong></li>
-              <li><span>{t(lang, 'facts.circle')}</span><strong>{t(lang, 'facts.circleValue')}</strong></li>
-              <li><span>{t(lang, 'facts.switch')}</span><strong>{t(lang, 'facts.switchValue')}</strong></li>
-              <li><span>{t(lang, 'facts.bridge')}</span><strong>{t(lang, 'facts.bridgeValue')}</strong></li>
-            </ul>
-            <p>{t(lang, 'facts.source')}</p>
-          </section>
         </aside>
       </main>
 

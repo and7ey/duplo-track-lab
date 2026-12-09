@@ -8,6 +8,7 @@ import {
 } from '../i18n';
 
 const STORAGE_KEY = 'duplo-track-lab:v1';
+const ROUTE_DEFAULT_KEY = 'duplo-track-lab:route-off-default';
 const MAX_HISTORY = 48;
 
 export interface AppState {
@@ -34,7 +35,7 @@ export function defaultState(
     history: [],
     currentId: null,
     numbers: true,
-    route: true,
+    route: false,
   };
 }
 
@@ -102,6 +103,10 @@ export function loadState(fallbackInventory: Inventory): AppState {
       history.some((h) => h.id === parsed.currentId)
         ? parsed.currentId
         : history[0]?.id ?? null;
+    // Один раз переводим сохранённый route на новый дефолт «выключено».
+    const routeMigrated =
+      localStorage.getItem(ROUTE_DEFAULT_KEY) === '1';
+    if (!routeMigrated) localStorage.setItem(ROUTE_DEFAULT_KEY, '1');
     return {
       version: 1,
       lang: isLang(parsed.lang) ? parsed.lang : detectLang(),
@@ -110,7 +115,7 @@ export function loadState(fallbackInventory: Inventory): AppState {
       history,
       currentId,
       numbers: parsed.numbers !== false,
-      route: parsed.route !== false,
+      route: routeMigrated ? parsed.route === true : false,
     };
   } catch {
     return defaultState(fallbackInventory, 1);

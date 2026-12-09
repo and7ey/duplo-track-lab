@@ -105,14 +105,15 @@ describe('general-only mode', () => {
     expect(fingerprints.size).toBeGreaterThan(1);
   }, 30000);
 
-  it('asks for switches when they are missing', () => {
+  it('falls back to a closed loop when switches are missing', () => {
     const result = generateLayout({
       inventory: { ...inv, switch: 0 },
       fraction: 1,
       generalOnly: true,
     });
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.reason).toContain('Поиск');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.layout.counts.switch).toBe(0);
+    expect(result.check.ok).toBe(true);
   });
 });

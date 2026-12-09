@@ -1,6 +1,6 @@
+import { Fragment, useState } from 'react';
 import type { Inventory } from '../domain/types';
-import { PRESETS } from '../domain/types';
-import { describeCounts, t, type Lang } from '../i18n';
+import { t, type Lang } from '../i18n';
 import { PartIcon } from './PieceShape';
 
 interface InventoryPanelProps {
@@ -8,16 +8,15 @@ interface InventoryPanelProps {
   inventory: Inventory;
   fraction: number;
   busy: boolean;
-  generalOnly: boolean;
   dirty: boolean;
   hasLayout: boolean;
   target: number;
   recommendation: string | null;
+  switchNotice: string | null;
   onInventory: (
     next: Inventory | ((prev: Inventory) => Inventory),
   ) => void;
   onFraction: (f: number) => void;
-  onGeneralOnly: (value: boolean) => void;
   onGenerate: () => void;
   onScrollToCanvas: () => void;
 }
@@ -25,30 +24,19 @@ interface InventoryPanelProps {
 const FRACTIONS = [0.25, 0.5, 0.75, 1];
 const FRACTION_LABELS = ['¼', '½', '¾'];
 
-function sameInventory(a: Inventory, b: Inventory): boolean {
-  return (
-    a.curve === b.curve &&
-    a.straight === b.straight &&
-    a.switch === b.switch &&
-    a.level === b.level &&
-    a.crossing === b.crossing &&
-    a.bridge === b.bridge
-  );
-}
 
 export function InventoryPanel({
   lang,
   inventory,
   fraction,
   busy,
-  generalOnly,
   dirty,
   hasLayout,
   target,
   recommendation,
+  switchNotice,
   onInventory,
   onFraction,
-  onGeneralOnly,
   onGenerate,
   onScrollToCanvas,
 }: InventoryPanelProps) {
@@ -59,7 +47,7 @@ export function InventoryPanel({
     inventory.level +
     inventory.crossing +
     inventory.bridge * 4;
-  const activePreset = PRESETS.find((p) => sameInventory(p.inventory, inventory));
+  const [openSwitchInfo, setOpenSwitchInfo] = useState(false);
   const index = Math.max(0, FRACTIONS.indexOf(fraction));
 
   const rows: { key: keyof Inventory; labelKey: string; hintKey: string }[] = [
@@ -102,28 +90,29 @@ export function InventoryPanel({
         </span>
       </div>
 
-      <div className="presets" aria-label={t(lang, 'inv.presets')}>
-        {PRESETS.map((preset) => (
-          <button
-            key={preset.id}
-            type="button"
-            className={`preset ${activePreset?.id === preset.id ? 'is-active' : ''}`}
-            onClick={() => onInventory({ ...preset.inventory })}
-            title={describeCounts(lang, preset.inventory)}
-          >
-            <span>{t(lang, `preset.${preset.id}`)}</span>
-          </button>
-        ))}
-      </div>
 
       <div className="part-rows">
         {rows.map((row) => (
-          <div className="part-row" key={row.key}>
+          <Fragment key={row.key}>
+          <div className="part-row">
             <div className="part-icon-wrap">
               <PartIcon kind={row.key} />
             </div>
             <div className="part-meta">
-              <span className="part-title">{t(lang, row.labelKey)}</span>
+              <span className="part-title-row">
+                <span className="part-title">{t(lang, row.labelKey)}</span>
+                {row.key === 'switch' && switchNotice && (
+                  <button
+                    type="button"
+                    className="part-info-btn"
+                    aria-label={t(lang, 'inv.switchInfo')}
+                    aria-expanded={openSwitchInfo}
+                    onClick={() => setOpenSwitchInfo((value) => !value)}
+                  >
+                    !
+                  </button>
+                )}
+              </span>
               <span className="part-hint">{t(lang, row.hintKey)}</span>
             </div>
             <div className="stepper">
@@ -146,12 +135,13 @@ export function InventoryPanel({
               </button>
             </div>
           </div>
+          {row.key === 'switch' && openSwitchInfo && switchNotice && (
+            <div className="part-info-row">{switchNotice}</div>
+          )}
+          </Fragment>
         ))}
       </div>
 
-      {inventory.switch % 2 === 1 && (
-        <p className="inline-warning">{t(lang, 'inv.oddSwitch')}</p>
-      )}
       {recommendation && <p className="inline-warning">{recommendation}</p>}
 
       <div className="fraction-block">
@@ -188,22 +178,7 @@ export function InventoryPanel({
             </button>
           ))}
         </div>
-        <p className="field-note">
-          {target < 12
-            ? t(lang, 'inv.noteMin', { target })
-            : t(lang, 'inv.note', { target, total })}
-        </p>
       </div>
-
-      <label className="general-only-toggle">
-        <input
-          type="checkbox"
-          checked={generalOnly}
-          onChange={(event) => onGeneralOnly(event.target.checked)}
-        />
-        <span>{t(lang, 'inv.generalOnly')}</span>
-      </label>
-      <p className="field-note">{t(lang, 'inv.generalOnlyHint')}</p>
 
       <button
         type="button"
@@ -220,7 +195,6 @@ export function InventoryPanel({
         {generateLabel}
       </button>
 
-      <p className="local-note">{t(lang, 'inv.local')}</p>
     </section>
   );
 }

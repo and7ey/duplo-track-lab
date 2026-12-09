@@ -769,7 +769,7 @@ export function HitPath({
 export const PART_ICON_VIEWBOX: Record<PartKind, string> = {
   straight: '-16 -42 160 84',
   level: '-22 -92 172 184',
-  curve: '-16 -84 160 92',
+  curve: '-8 -66 160 100',
   switch: '-16 -80 160 160',
   crossing: '-72 -72 144 144',
   bridge: '-18 -56 430 112',

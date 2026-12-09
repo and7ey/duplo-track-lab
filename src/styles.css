@@ -738,6 +738,7 @@ p {
 }
 
 .part-row {
+  position: relative;
   display: grid;
   grid-template-columns: 76px minmax(0, 1fr) auto;
   align-items: center;
@@ -1692,4 +1693,41 @@ p {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+.part-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.part-info-btn {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: #f2b705;
+  color: #4a3a00;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.part-info-btn:hover {
+  background: #e0a800;
+}
+
+.part-info-row {
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fff6d9;
+  border: 1px solid #e3c96f;
+  color: #6f5719;
+  font-size: 11px;
+  line-height: 1.4;
 }

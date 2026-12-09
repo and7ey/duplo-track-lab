@@ -77,7 +77,6 @@ export function HistoryModal({
           </div>
         ) : (
           <>
-            <p className="history-note">{t(lang, 'history.note')}</p>
             <ul className="history-list">
               {records.map((record) => (
                 <li

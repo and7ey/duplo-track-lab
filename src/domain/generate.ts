@@ -335,12 +335,9 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
     Math.round(clamp(options.fraction, 0, 1) * inventoryTotal(inv)),
   );
   if (inv.switch < 2) {
-    return {
-      ok: false,
-      reason: t(lang, 'gen.error.general.title'),
-      advice: t(lang, 'gen.error.general.advice'),
-      missingCurves: 0,
-    };
+    // Без стрелок произвольная сеть сводится к обычной замкнутой петле:
+    // отдаём её шаблонному пути, чтобы не требовать стрелки.
+    return generateLayout({ ...options, generalOnly: false });
   }
   const avoid = options.avoid ?? new Set<string>();
   const historyCount = Object.values(
@@ -2622,6 +2619,33 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
 
 export function expectedTarget(inv: Inventory, fraction: number): number {
   return Math.round(inventoryTotal(inv) * fraction);
+}
+
+/** Только подсказки про стрелки: вынесены в иконку «!» рядом с деталью. */
+export function switchRecommendation(
+  inv: Inventory,
+  lang: Lang = 'ru',
+): string | null {
+  const maxSwitchPairs = Math.min(
+    Math.floor((inv.curve - 12) / 4),
+    Math.floor(inv.switch / 2),
+    12,
+  );
+  const maxSwitches = maxSwitchPairs * 2;
+  if (inv.switch >= 2 && maxSwitches === 0) {
+    return t(lang, 'gen.rec.switchNoRoom');
+  }
+  if (maxSwitches >= 2 && inv.switch > maxSwitches) {
+    return t(lang, 'gen.rec.switchLimit', {
+      curves: inv.curve,
+      max: countUnit(lang, maxSwitches, 'switch'),
+      extra: countUnit(lang, inv.switch - maxSwitches, 'switch'),
+    });
+  }
+  if (inv.switch >= 2 && inv.straight + inv.level < 4 && inv.curve < 20) {
+    return t(lang, 'gen.rec.switches');
+  }
+  return null;
 }
 
 export function recommendation(
