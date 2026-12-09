@@ -663,7 +663,7 @@ export default function App() {
             )}
             {busy && (
               <div className="busy-veil" aria-live="polite">
-                <SearchBackdrop progress={searchProgress} />
+                <SearchBackdrop />
                 <span className="spinner" />
                 <span>{t(lang, 'stage.busy')}</span>
                 {searchProgress && (

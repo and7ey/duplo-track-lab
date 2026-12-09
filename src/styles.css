@@ -1123,7 +1123,7 @@ p {
 
 .search-backdrop {
   position: absolute;
-  inset: 0;
+  inset: 0 0 92px 0;
   z-index: 0;
   pointer-events: none;
   opacity: 1;
@@ -1139,7 +1139,7 @@ p {
 }
 
 .search-piece.is-past {
-  opacity: 0.34;
+  opacity: 0.6;
   transition: opacity 0.2s ease;
 }
 
@@ -1162,7 +1162,7 @@ p {
 
 .search-latest-layer {
   position: absolute;
-  inset: 0;
+  inset: 0 0 92px 0;
   z-index: 4;
   pointer-events: none;
 }
