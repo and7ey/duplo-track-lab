@@ -118,6 +118,7 @@ export function solveThetaChord(
 ): ThetaChordSolution | null {
   if (inv.switch < 2 || inv.curve < 20) return null;
   const halves = [512, 640, 768];
+  let fallback: ThetaChordSolution | null = null;
   const start = Math.abs(seed) % halves.length;
   for (let hi = 0; hi < halves.length; hi++) {
     const half = halves[(start + hi) % halves.length];
@@ -181,7 +182,17 @@ export function solveThetaChord(
     const check = checkNetworkLayout(pieces, joints, { piece: a.id, entry: 'stem' });
     if (!check.ok) continue;
     const fingerprint = layoutFingerprint(pieces);
-    if (avoid?.has(fingerprint)) continue;
+    if (avoid?.has(fingerprint)) {
+      fallback = {
+        pieces,
+        joints,
+        counts,
+        total: counts.straight + counts.curve + counts.switch,
+        fingerprint,
+        check,
+      };
+      continue;
+    }
     return {
       pieces,
       joints,
@@ -191,5 +202,5 @@ export function solveThetaChord(
       check,
     };
   }
-  return null;
+  return fallback;
 }
