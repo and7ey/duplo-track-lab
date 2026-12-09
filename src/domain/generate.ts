@@ -64,6 +64,8 @@ export interface GenerateOptions {
   lang?: Lang;
   /** Собрать именно путепровод, если он помещается. */
   preferOverpass?: boolean;
+  /** Приоритет сетей с хордами/разъездами. */
+  preferChords?: boolean;
   /** Сколько раз каждая форма уже встречалась в истории. */
   nameKeyCounts?: Record<string, number>;
   /** Максимальное количество деталей среди сохранённых треков. */
@@ -483,6 +485,16 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
         seed: moodSeed,
       });
       if (bridge.ok && bridge.layout.counts.bridge > 0) return bridge;
+    }
+    if (mood >= 6 && mood < 8 && inv.switch >= 2 && inv.curve >= 20) {
+      const chord = generateLayout({
+        ...options,
+        generalOnly: false,
+        preferChords: true,
+        inventory: { ...inv, crossing: 0, bridge: 0 },
+        seed: moodSeed,
+      });
+      if (chord.ok) return chord;
     }
   }
   const dfsSolutions =
@@ -1801,6 +1813,9 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
     if (options.preferOverpass) {
       score += overpasses > 0 ? -1000 : 1000;
     }
+    if (options.preferChords) {
+      score += lenses.length > 0 ? -1000 : 1000;
+    }
     score += Math.max(0, aspect - 2.6) * 6;
     if (Math.min(w, h) < 480) score += (480 - Math.min(w, h)) * 0.02;
     // Немного поощряем использование переездов, если они есть.
@@ -1887,13 +1902,14 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
       const baseStraights = 8 + 4 * a;
       const maxN = Math.min(
         16,
-        Math.floor((inv.straight + inv.level - baseStraights) / 2),
+        Math.floor(inv.straight + inv.level - baseStraights),
       );
       for (let n = 0; n <= maxN; n++) {
+        for (const shift of [-1, 0, 1]) {
         tries++;
         try {
-          const leftBottom = 2 + a + Math.ceil(n / 2);
-          const rightBottom = 2 + a + Math.floor(n / 2);
+          const leftBottom = 2 + a + Math.ceil(n / 2) + shift;
+          const rightBottom = 2 + a + Math.floor(n / 2) - shift;
           const items: SeqItem[] = [{ kind: 'bridge', span: n }];
           for (let i = 0; i < a; i++) items.push({ kind: 'straight' });
           for (let i = 0; i < 6; i++) items.push({ kind: 'curve', turn: 1 });
@@ -1930,7 +1946,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
           if (total < target) score += (target - total) * 1.5;
           score -= 3;
           score -= overpasses * 6;
-          if (n > 0) score -= 10 + n * 1.5;
+          if (n > 0) score -= 2;
           score += Math.max(0, aspect - 2.6) * 6;
           if (avoid.has(fp)) score += 30;
           score += rng() * 0.5;
@@ -1948,6 +1964,7 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
           });
         } catch {
           // Шаблон не подошёл — пробуем следующий размер.
+        }
         }
       }
     }
@@ -2525,6 +2542,10 @@ export function generateLayout(options: GenerateOptions): GenerateResult {
   if (options.preferOverpass) {
     const over = candidates.find((c) => c.overpasses > 0);
     if (over) preferred = over;
+  }
+  if (options.preferChords) {
+    const chord = candidates.find((c) => c.lenses > 0);
+    if (chord) preferred = chord;
   }
 
   // Даже если скоринг выбрал «круглый» вариант, даём шанс треку

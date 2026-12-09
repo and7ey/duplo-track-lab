@@ -252,7 +252,7 @@ export function isBridgeOverpass(
         hit &&
         hit.t >= safeStart &&
         hit.t <= safeEnd &&
-        lineAngleDiff(a, b, points[i - 1], points[i]) >= 60
+        lineAngleDiff(a, b, points[i - 1], points[i]) >= 20
       ) {
         crossed = true;
       }
