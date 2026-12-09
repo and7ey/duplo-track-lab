@@ -30,7 +30,7 @@ import { pickGalleryLayout } from './gallery';
 import { solveV2Many, solveV2BridgeLayout } from '../engine/wye';
 import { synthesizeReverse } from '../engine/reverseBuild';
 import { solveNetworkDfs } from '../engine/networkDfs';
-import { solveCrossingNetworks } from '../engine/crossing';
+import { solveCrossingNetworks, type CrossingSolution } from '../engine/crossing';
 import type {
   SearchFamily,
   SearchPhase,
@@ -327,6 +327,47 @@ interface V2Like {
   overpasses?: number;
 }
 
+function crossingSuccess(
+  crossing: CrossingSolution,
+  lang: Lang,
+  target: number,
+  tries: number,
+  options: GenerateOptions,
+): GenerateSuccess {
+  const bbox = layoutBBox(crossing.pieces);
+  return {
+    ok: true,
+    layout: {
+      pieces: crossing.pieces,
+      joints: crossing.joints,
+      counts: crossing.counts,
+      total: crossing.total,
+      bbox,
+      fingerprint: crossing.fingerprint,
+      name: layoutName(lang, 'switchWeb', ''),
+      nameKey: 'switchWeb',
+      overpasses: 0,
+      source: 'solver',
+      solverKind: 'v2',
+      matching: false,
+      lapsToCover: crossing.check.lapsToCover,
+      startEntry: 'a',
+      ...(crossing.forcedMm ? { flexMm: crossing.forcedMm } : {}),
+    },
+    check: crossing.check,
+    target,
+    tries,
+    usedSwitches: crossing.counts.switch > 0,
+    repeated: options.seen?.has(crossing.fingerprint) ?? false,
+    repeatKind: options.seen?.has(crossing.fingerprint)
+      ? 'history'
+      : undefined,
+    note: t(lang, 'gen.note.crossing', {
+      mm: crossing.forcedMm.toFixed(1),
+    }),
+  };
+}
+
 function generateGeneralOnly(options: GenerateOptions): GenerateResult {
   const inv = options.inventory;
   const lang = options.lang ?? 'ru';
@@ -337,7 +378,11 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
   if (inv.switch < 2) {
     // Без стрелок произвольная сеть сводится к обычной замкнутой петле:
     // отдаём её шаблонному пути, чтобы не требовать стрелки.
-    return generateLayout({ ...options, generalOnly: false });
+    return generateLayout({
+      ...options,
+      generalOnly: false,
+      inventory: { ...inv, crossing: 0, bridge: 0 },
+    });
   }
   const avoid = options.avoid ?? new Set<string>();
   const historyCount = Object.values(
@@ -394,6 +439,50 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
           : undefined,
         note: t(lang, 'gen.note.reverse'),
       };
+    }
+  }
+  if (!options.forceCrossing && !options.forceBridge) {
+    const moodSeed =
+      options.seed ??
+      ((Date.now() ^ (historyCount * 2654435761)) >>> 0);
+    const mood = moodSeed % 10;
+    if (
+      mood < 3 &&
+      inv.crossing >= 1 &&
+      inv.curve >= 24 &&
+      inv.straight >= 2
+    ) {
+      const crossings = solveCrossingNetworks(inv, {
+        maxResults: 4,
+        maxDepth: 16,
+        maxGap: 5,
+        timeMs: 1400,
+        seed: moodSeed,
+      });
+      if (crossings.length) {
+        return crossingSuccess(
+          crossings[moodSeed % crossings.length],
+          lang,
+          target,
+          crossings.length,
+          options,
+        );
+      }
+    }
+    if (
+      mood >= 3 &&
+      mood < 6 &&
+      inv.bridge >= 1 &&
+      inv.crossing >= 1 &&
+      inv.straight + inv.level >= 8
+    ) {
+      const bridge = generateLayout({
+        ...options,
+        generalOnly: false,
+        preferOverpass: true,
+        seed: moodSeed,
+      });
+      if (bridge.ok && bridge.layout.counts.bridge > 0) return bridge;
     }
   }
   const dfsSolutions =
@@ -993,7 +1082,11 @@ function generateGeneralOnly(options: GenerateOptions): GenerateResult {
   const chosen = best as GeneralPick | null;
   if (!chosen) {
     // Последний запас: обычная замкнутая петля из библиотеки.
-    return generateLayout({ ...options, generalOnly: false });
+    return generateLayout({
+      ...options,
+      generalOnly: false,
+      inventory: { ...inv, crossing: 0, bridge: 0 },
+    });
   }
 
   const bbox = layoutBBox(chosen.pieces);

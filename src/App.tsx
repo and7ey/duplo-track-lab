@@ -81,12 +81,10 @@ function searchStatusText(lang: Lang, progress: SearchProgress): string {
 
 function readForceFlags() {
   if (typeof window === 'undefined') {
-    return { crossing: false, bridge: false, reverse: false, synth: false };
+    return { reverse: false, synth: false };
   }
   const params = new URLSearchParams(window.location.search);
   return {
-    crossing: params.has('crossing'),
-    bridge: params.has('bridge'),
     reverse: params.has('reverse'),
     synth: params.has('synth'),
   };
@@ -196,8 +194,6 @@ export default function App() {
     ),
     previousSwitchCount: history[0]?.layout.counts.switch,
     generalOnly: only,
-    forceCrossing: forceOnceRef.current.crossing,
-    forceBridge: forceOnceRef.current.bridge,
     reverseJunctions: forceOnceRef.current.reverse,
     reverseSynthesis: forceOnceRef.current.synth,
     lang: language,
@@ -205,14 +201,12 @@ export default function App() {
 
   const clearForceFlags = () => {
     forceOnceRef.current = {
-      crossing: false,
-      bridge: false,
       reverse: false,
       synth: false,
     };
     if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);
-    for (const key of ['crossing', 'bridge', 'reverse', 'synth']) {
+    for (const key of ['reverse', 'synth']) {
       url.searchParams.delete(key);
     }
     const query = url.searchParams.toString();
@@ -377,7 +371,7 @@ export default function App() {
       const forced = forceOnceRef.current;
       // Если в URL просят конкретный тип трека, не тратим этот запрос
       // на стартовую генерацию с инвентарём по умолчанию.
-      if (!forced.crossing && !forced.bridge && !forced.reverse && !forced.synth) {
+      if (!forced.reverse && !forced.synth) {
         runGenerate();
       }
     }

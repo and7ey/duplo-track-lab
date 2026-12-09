@@ -24,10 +24,12 @@ function makeRng(seed: number): () => number {
 
 interface Assembly {
   pieces: PieceModel[];
+  layers: number[];
   cursor: Pose;
   rng: () => number;
   nextId: number;
   sinceSwitch: number;
+  layer: number;
   lastTurn: 'L' | 'R' | 'S';
 }
 
@@ -64,6 +66,7 @@ function addPiece(
     switchState: 0,
   };
   state.pieces.push(piece);
+  state.layers.push(state.layer);
   state.cursor = worldPort(kind, piece, nextPort);
 }
 
@@ -81,6 +84,7 @@ function addSwitch(state: Assembly): void {
         : centreDistance(left) <= centreDistance(right)
           ? 'l'
           : 'r';
+  state.layer++;
   addPiece(state, 'switch', 'stem', branch);
   state.sinceSwitch = 0;
   state.lastTurn = 'S';
@@ -119,7 +123,7 @@ function step(state: Assembly): void {
     next: string;
     turn: 'L' | 'R' | 'S';
   }[] = [];
-  const straightKind: PartKind = state.rng() < 0.28 ? 'level' : 'straight';
+  const straightKind: PartKind = state.rng() < 0.03 ? 'level' : 'straight';
   options.push({ kind: straightKind, entry: 'a', next: 'b', turn: 'S' });
   options.push({ kind: 'curve', entry: 'a', next: 'b', turn: 'L' });
   options.push({ kind: 'curve', entry: 'b', next: 'a', turn: 'R' });
@@ -175,10 +179,12 @@ function makeAssembly(): Assembly {
   const heading = Math.floor(rng() * 12) * 30;
   const state: Assembly = {
     pieces: [],
+    layers: [],
     cursor: { x: 0, y: 0, h: heading },
     rng,
     nextId: 0,
     sinceSwitch: 0,
+    layer: 0,
     lastTurn: 'S',
   };
   // Первая деталь — всегда в центре, затем сборка идёт от неё.
@@ -211,13 +217,15 @@ export function SearchBackdrop() {
   }, [revealed]);
 
   const visible = assembly.current.pieces.slice(0, revealed);
+  const visibleLayers = assembly.current.layers.slice(0, revealed);
   const latest = visible[visible.length - 1];
-  const renderPiece = (piece: PieceModel, isLatest: boolean) => (
+  const latestLayer = visibleLayers[visibleLayers.length - 1] ?? 0;
+  const renderPiece = (piece: PieceModel, isLatest: boolean, layer = 0) => (
     <g
       key={piece.id}
       transform={`translate(${piece.x} ${-piece.y}) rotate(${-piece.heading}) scale(1,-1)`}
     >
-      <g className={`search-piece ${isLatest ? 'is-latest' : 'is-past'}`}>
+      <g className={`search-piece ${isLatest ? 'is-latest' : layer < latestLayer ? 'is-older' : 'is-past'}`}>
         <PieceShape
           kind={piece.kind}
           bridgeSpan={piece.bridgeSpan}
@@ -231,12 +239,12 @@ export function SearchBackdrop() {
     <>
       <div className="search-backdrop" aria-hidden="true">
         <svg viewBox={VIEW} preserveAspectRatio="xMidYMid meet">
-          {visible.map((piece) => renderPiece(piece, false))}
+          {visible.map((piece, index) => renderPiece(piece, false, visibleLayers[index]))}
         </svg>
       </div>
       <div className="search-latest-layer" aria-hidden="true">
         <svg viewBox={VIEW} preserveAspectRatio="xMidYMid meet">
-          {latest && renderPiece(latest, true)}
+          {latest && renderPiece(latest, true, latestLayer)}
         </svg>
       </div>
     </>

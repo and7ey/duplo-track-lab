@@ -1143,6 +1143,11 @@ p {
   transition: opacity 0.2s ease;
 }
 
+.search-piece.is-older {
+  opacity: 0.28;
+  transition: opacity 0.25s ease;
+}
+
 .search-piece.is-latest {
   opacity: 1;
   filter: drop-shadow(0 0 9px rgba(42, 157, 143, 0.55));
